@@ -68,6 +68,11 @@ def _numeric_metrics(metrics: dict[str, Any]) -> dict[str, float]:
     return converted
 
 
+def evaluation_batch_size(config: dict[str, Any]) -> int:
+    value = int(config.get("evaluation_batch_size", config["batch_size"]))
+    return value if value > 0 else 16
+
+
 def run_detection_experiment(
     root: Path, config_path: Path, backup_root: Path | None = None
 ) -> tuple[Path, dict[str, Any]]:
@@ -197,11 +202,12 @@ def run_detection_experiment(
     run_dir = Path(train_results.save_dir)
     best_weights = run_dir / "weights" / "best.pt"
     trained_model = YOLO(str(best_weights))
+    evaluation_batch = evaluation_batch_size(config)
     test_results = trained_model.val(
         data=str(data_yaml),
         split="test",
         imgsz=int(config["image_size"]),
-        batch=int(config["batch_size"]),
+        batch=evaluation_batch,
         workers=int(config["workers"]),
         device=str(config["device"]),
         project=str(run_dir),

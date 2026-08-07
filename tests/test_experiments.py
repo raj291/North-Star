@@ -2,7 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from construction_safety.experiments import load_experiment_config, sha256_file
+from construction_safety.experiments import (
+    evaluation_batch_size,
+    load_experiment_config,
+    sha256_file,
+)
 
 
 def test_experiment_config_requires_reproducibility_fields(tmp_path: Path) -> None:
@@ -17,3 +21,8 @@ def test_sha256_file_is_deterministic(tmp_path: Path) -> None:
     path.write_text("record\n", encoding="utf-8")
     assert sha256_file(path) == sha256_file(path)
     assert len(sha256_file(path)) == 64
+
+
+def test_evaluation_batch_replaces_training_autobatch() -> None:
+    assert evaluation_batch_size({"batch_size": -1}) == 16
+    assert evaluation_batch_size({"batch_size": -1, "evaluation_batch_size": 24}) == 24

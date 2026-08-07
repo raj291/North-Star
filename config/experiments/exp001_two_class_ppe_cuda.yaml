@@ -5,6 +5,7 @@ dataset_id: construction_ppe_two_class_full_v1
 epochs: 50
 image_size: 640
 batch_size: -1
+evaluation_batch_size: 16
 workers: 4
 device: 0
 seed: 42

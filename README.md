@@ -55,7 +55,7 @@ It is not represented as an object class.
 flowchart LR
     P1["1 · Foundations ✓"] --> P2["2 · Dataset audit ✓"]
     P2 --> P3["3 · Normalize + split ✓"]
-    P3 --> P4["4 · Baseline training"]
+    P3 --> P4["4 · Baseline training ✓"]
     P4 --> P5["5 · Video inference"]
     P5 --> P6["6 · ByteTrack"]
     P6 --> P7["7 · Temporal events"]
@@ -64,12 +64,14 @@ flowchart LR
     style P1 fill:#14532d,color:#fff,stroke:#4ade80
     style P2 fill:#14532d,color:#fff,stroke:#4ade80
     style P3 fill:#14532d,color:#fff,stroke:#4ade80
-    style P4 fill:#78350f,color:#fff,stroke:#fbbf24
+    style P4 fill:#14532d,color:#fff,stroke:#4ade80
+    style P5 fill:#78350f,color:#fff,stroke:#fbbf24
 ```
 
-Current milestone: train the first credible detector baseline. The 500-image normalization
-review is complete, 394 records are approved for the smoke subset, and Experiment 0 proved
-the training pipeline while correctly failing the visual detection-quality gate.
+Current milestone: evaluate the detector on genuinely unseen construction-site video. The
+first credible two-class YOLO11n baseline completed 50 epochs on a Tesla T4 and reached
+**0.934 mAP50 / 0.612 mAP50–95** on the leakage-safe held-out test split. See the complete
+[Experiment 1 report](docs/experiments/exp001_two_class_ppe_cuda.md).
 
 ### PPE Detection v3 audit
 
@@ -202,7 +204,7 @@ North-Star/
 .venv/bin/pytest
 ```
 
-Current result: **12 tests passing**.
+Current result: **15 tests passing**.
 
 ## Safety and privacy boundaries
 
