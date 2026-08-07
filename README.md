@@ -128,6 +128,18 @@ Run the tracked Experiment 0 configuration (generated runs and weights stay outs
 .venv/bin/construction-safety experiments smoke
 ```
 
+Build and package the full two-class source-only baseline dataset:
+
+```bash
+.venv/bin/construction-safety datasets select-classes \
+  --config config/datasets/construction_ppe_two_class_full_v1.yaml
+.venv/bin/construction-safety datasets package construction_ppe_two_class_full_v1 \
+  --output outputs/colab/construction_ppe_two_class_full_v1.zip
+```
+
+For CUDA training through a Colab runtime connected to VS Code, follow the
+[Colab/VS Code training guide](docs/training/colab_vscode.md).
+
 The audit command:
 
 - verifies every image/label pair and image file;

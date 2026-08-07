@@ -1,0 +1,6 @@
+source_dataset_id: construction_ppe_smoke_v1
+dataset_id: construction_ppe_two_class_v1
+class_mapping:
+  hardhat: hardhat
+  safety_vest: safety_vest
+keep_images_without_selected_boxes: true

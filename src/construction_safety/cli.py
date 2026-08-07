@@ -6,10 +6,19 @@ from pathlib import Path
 
 from construction_safety.audit import audit_dataset
 from construction_safety.datasets import dataset_presence, load_registry
-from construction_safety.experiments import load_experiment_config, run_smoke_experiment
+from construction_safety.experiments import (
+    load_experiment_config,
+    run_detection_experiment,
+    run_smoke_experiment,
+)
 from construction_safety.manifests import load_manifest, sha256_file, validate_manifest
 from construction_safety.normalization import load_normalization_config, normalize_dataset
 from construction_safety.review import apply_review, load_review_config
+from construction_safety.transforms import (
+    load_class_selection_config,
+    package_dataset,
+    select_classes,
+)
 
 
 def project_root() -> Path:
@@ -126,6 +135,19 @@ def command_experiments_smoke(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_experiments_train(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    config_path = args.config.resolve()
+    config = load_experiment_config(config_path)
+    print(f"Running {config['experiment_id']} with {config['model']} on {config['device']}")
+    backup_root = args.backup_dir.resolve() if args.backup_dir else None
+    run_dir, metadata = run_detection_experiment(root, config_path, backup_root=backup_root)
+    print(f"Run: {run_dir}")
+    print(f"Validation metrics: {metadata['validation_metrics']}")
+    print(f"Test metrics: {metadata['test_metrics']}")
+    return 0
+
+
 def command_datasets_normalize(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     config_path = args.config.resolve() if args.config else root / "config" / "normalization" / f"{args.source_id}.yaml"
@@ -171,6 +193,35 @@ def command_datasets_apply_review(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_datasets_select_classes(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    config = load_class_selection_config(args.config.resolve())
+    source_root = root / "data" / "processed" / config["source_dataset_id"]
+    output_root = root / "data" / "processed" / config["dataset_id"]
+    summary = select_classes(source_root, output_root, config)
+    print(f"Dataset: {output_root}")
+    print(f"Images: {summary['image_count']:,}")
+    print(f"Boxes: {summary['class_box_counts']}")
+    print(f"Empty-label negatives: {summary['empty_label_image_count']:,}")
+    print(
+        "Rejected-group images excluded: "
+        f"{summary['excluded_rejected_group_image_count']:,}"
+    )
+    print(f"Leakage violations: {summary['group_leakage_violation_count']:,}")
+    return 0
+
+
+def command_datasets_package(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    dataset_root = root / "data" / "processed" / args.dataset_id
+    result = package_dataset(dataset_root, args.output.resolve())
+    print(f"Archive: {result['archive']}")
+    print(f"Files: {result['file_count']:,}")
+    print(f"Size: {result['size_bytes'] / (1024 * 1024):.1f} MiB")
+    print(f"SHA-256: {result['sha256']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="construction-safety")
     parser.set_defaults(handler=lambda _: parser.print_help() or 0)
@@ -206,6 +257,17 @@ def build_parser() -> argparse.ArgumentParser:
     apply_review_parser.add_argument("dataset_id")
     apply_review_parser.add_argument("--config", type=Path)
     apply_review_parser.set_defaults(handler=command_datasets_apply_review)
+    select_parser = dataset_commands.add_parser(
+        "select-classes", help="derive a processed dataset with a selected class ontology"
+    )
+    select_parser.add_argument("--config", type=Path, required=True)
+    select_parser.set_defaults(handler=command_datasets_select_classes)
+    package_parser = dataset_commands.add_parser(
+        "package", help="create a verified ZIP archive of a processed dataset"
+    )
+    package_parser.add_argument("dataset_id")
+    package_parser.add_argument("--output", type=Path, required=True)
+    package_parser.set_defaults(handler=command_datasets_package)
 
     manifests = commands.add_parser("manifests", help="source-manifest commands")
     manifest_commands = manifests.add_subparsers(dest="manifest_command")
@@ -221,6 +283,13 @@ def build_parser() -> argparse.ArgumentParser:
     smoke = experiment_commands.add_parser("smoke", help="run Experiment 0 smoke training")
     smoke.add_argument("--config", type=Path)
     smoke.set_defaults(handler=command_experiments_smoke)
+    train = experiment_commands.add_parser("train", help="run a configured detection experiment")
+    train.add_argument("--config", type=Path, required=True)
+    train.add_argument(
+        "--backup-dir", type=Path,
+        help="copy periodic checkpoints and final artifacts to this directory",
+    )
+    train.set_defaults(handler=command_experiments_train)
     return parser
 
 

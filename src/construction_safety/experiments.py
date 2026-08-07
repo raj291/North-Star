@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import gc
+import os
 import platform
 import shutil
 import subprocess
@@ -66,17 +68,30 @@ def _numeric_metrics(metrics: dict[str, Any]) -> dict[str, float]:
     return converted
 
 
-def run_smoke_experiment(root: Path, config_path: Path) -> tuple[Path, dict[str, Any]]:
+def run_detection_experiment(
+    root: Path, config_path: Path, backup_root: Path | None = None
+) -> tuple[Path, dict[str, Any]]:
+    config = load_experiment_config(config_path)
+    if str(config["device"]).casefold() not in {"mps", "cpu"}:
+        os.environ.setdefault(
+            "PYTORCH_CUDA_ALLOC_CONF",
+            str(config.get("cuda_allocator", "expandable_segments:True")),
+        )
     from ultralytics import YOLO
     import torch
 
-    config = load_experiment_config(config_path)
+    torch.set_float32_matmul_precision("high")
+    if torch.cuda.is_available() and not bool(config["deterministic"]):
+        torch.backends.cudnn.benchmark = True
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
     dataset_root = root / "data" / "processed" / config["dataset_id"]
     data_yaml = dataset_root / "data.yaml"
     manifest = dataset_root / "manifest.csv"
     if not data_yaml.is_file() or not manifest.is_file():
         raise FileNotFoundError(f"processed dataset is incomplete: {dataset_root}")
-    run_project = root / "runs" / "detect"
+    configured_project = Path(str(config.get("run_project", "runs/detect")))
+    run_project = configured_project if configured_project.is_absolute() else root / configured_project
     requested_run = run_project / config["experiment_id"]
     if requested_run.exists():
         raise FileExistsError(f"experiment output already exists: {requested_run}")
@@ -84,7 +99,7 @@ def run_smoke_experiment(root: Path, config_path: Path) -> tuple[Path, dict[str,
     metadata: dict[str, Any] = {
         "experiment_id": config["experiment_id"],
         "started_at_utc": datetime.now(timezone.utc).isoformat(),
-        "command": "construction-safety experiments smoke",
+        "command": f"construction-safety experiments train --config {config_path}",
         "config": config,
         "config_sha256": sha256_file(config_path),
         "dataset_manifest_sha256": sha256_file(manifest),
@@ -98,11 +113,61 @@ def run_smoke_experiment(root: Path, config_path: Path) -> tuple[Path, dict[str,
         "platform": platform.platform(),
         "packages": _package_versions(),
         "torch_mps_available": torch.backends.mps.is_available(),
+        "torch_cuda_available": torch.cuda.is_available(),
+        "cuda_device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "seed": int(config["seed"]),
     }
 
+    def release_accelerator_cache() -> None:
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        if torch.backends.mps.is_available():
+            torch.mps.empty_cache()
+
+    release_accelerator_cache()
+
+    def on_train_start(trainer: Any) -> None:
+        run_dir = Path(trainer.save_dir)
+        shutil.copy2(config_path, run_dir / "experiment_config.yaml")
+        (run_dir / "reproducibility_started.json").write_text(
+            json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+
+    def on_fit_epoch_end(trainer: Any) -> None:
+        if bool(config.get("cleanup_accelerator_cache_each_epoch", False)):
+            release_accelerator_cache()
+
+    def on_model_save(trainer: Any) -> None:
+        if backup_root is None:
+            return
+        period = max(1, int(config.get("save_period", 1)))
+        completed_epoch = int(trainer.epoch) + 1
+        if completed_epoch % period and completed_epoch != int(config["epochs"]):
+            return
+        destination = backup_root / str(config["experiment_id"])
+        (destination / "weights").mkdir(parents=True, exist_ok=True)
+        for name in ("last.pt", "best.pt"):
+            source = Path(trainer.save_dir) / "weights" / name
+            if source.is_file():
+                shutil.copy2(source, destination / "weights" / name)
+        for name in ("results.csv", "args.yaml", "experiment_config.yaml", "reproducibility_started.json"):
+            source = Path(trainer.save_dir) / name
+            if source.is_file():
+                shutil.copy2(source, destination / name)
+        (destination / "checkpoint_status.json").write_text(
+            json.dumps(
+                {"completed_epoch": completed_epoch, "updated_at_utc": datetime.now(timezone.utc).isoformat()},
+                indent=2,
+            ) + "\n",
+            encoding="utf-8",
+        )
+
     model = YOLO(str(config["model"]))
-    train_results = model.train(
+    model.add_callback("on_train_start", on_train_start)
+    model.add_callback("on_fit_epoch_end", on_fit_epoch_end)
+    model.add_callback("on_model_save", on_model_save)
+    train_arguments: dict[str, Any] = dict(
         data=str(data_yaml),
         epochs=int(config["epochs"]),
         imgsz=int(config["image_size"]),
@@ -116,11 +181,20 @@ def run_smoke_experiment(root: Path, config_path: Path) -> tuple[Path, dict[str,
         project=str(run_project),
         name=str(config["experiment_id"]),
         exist_ok=False,
-        plots=True,
+        plots=bool(config.get("plots", True)),
         verbose=True,
+        cache=config.get("cache", False),
+        amp=bool(config.get("amp", True)),
+        save_period=int(config.get("save_period", -1)),
+        optimizer=str(config.get("optimizer", "auto")),
+        cos_lr=bool(config.get("cosine_learning_rate", False)),
+        close_mosaic=int(config.get("close_mosaic", 10)),
+        max_det=int(config.get("max_detections", 300)),
     )
+    if "validation_confidence" in config:
+        train_arguments["conf"] = float(config["validation_confidence"])
+    train_results = model.train(**train_arguments)
     run_dir = Path(train_results.save_dir)
-    shutil.copy2(config_path, run_dir / "experiment_config.yaml")
     best_weights = run_dir / "weights" / "best.pt"
     trained_model = YOLO(str(best_weights))
     test_results = trained_model.val(
@@ -135,6 +209,8 @@ def run_smoke_experiment(root: Path, config_path: Path) -> tuple[Path, dict[str,
         exist_ok=False,
         plots=True,
         verbose=True,
+        conf=float(config.get("final_validation_confidence", 0.001)),
+        max_det=int(config.get("max_detections", 300)),
     )
 
     unseen_images = sorted((dataset_root / "images" / "test").glob("*"))[
@@ -167,4 +243,11 @@ def run_smoke_experiment(root: Path, config_path: Path) -> tuple[Path, dict[str,
     (run_dir / "reproducibility.json").write_text(
         json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+    if backup_root is not None:
+        destination = backup_root / str(config["experiment_id"])
+        shutil.copytree(run_dir, destination, dirs_exist_ok=True)
+    release_accelerator_cache()
     return run_dir, metadata
+
+
+run_smoke_experiment = run_detection_experiment

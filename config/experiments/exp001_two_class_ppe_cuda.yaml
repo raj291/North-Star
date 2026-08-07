@@ -1,0 +1,25 @@
+experiment_id: exp001_two_class_ppe_cuda
+description: Full cleaned source-only hardhat and safety-vest baseline on CUDA
+model: yolo11n.pt
+dataset_id: construction_ppe_two_class_full_v1
+epochs: 50
+image_size: 640
+batch_size: -1
+workers: 4
+device: 0
+seed: 42
+deterministic: false
+pretrained: true
+patience: 15
+unseen_image_count: 40
+cache: disk
+amp: true
+save_period: 5
+optimizer: auto
+cosine_learning_rate: true
+close_mosaic: 10
+max_detections: 300
+final_validation_confidence: 0.001
+cleanup_accelerator_cache_each_epoch: false
+cuda_allocator: expandable_segments:True
+plots: true
