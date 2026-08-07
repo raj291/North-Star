@@ -1,0 +1,28 @@
+dataset_id: construction_ppe_v1
+source_id: ppe_detection_zl3mi
+target_classes:
+  - person
+  - hardhat
+  - safety_vest
+class_mapping:
+  person: person
+  helmet: hardhat
+  vest: safety_vest
+rejected_classes:
+  - Gloves
+  - Safety-Boot
+  - glass
+  - head
+exclude_images:
+  - train/images/gozluk_229_jpg.rf.955d07053d0381ae92848bf7787f4bfe.jpg
+  - train/images/gozluk_245_jpg.rf.fac4a21bcfda1bcad5d32100a5f6a6c9.jpg
+include_images_without_target_boxes: false
+deduplicate_exact_images: true
+near_duplicate_hamming_distance: 2
+split_ratios:
+  train: 0.70
+  val: 0.15
+  test: 0.15
+seed: 42
+review_queue_size: 500
+review_samples_per_class: 100

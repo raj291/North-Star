@@ -66,8 +66,8 @@ flowchart LR
     style P3 fill:#78350f,color:#fff,stroke:#fbbf24
 ```
 
-Current milestone: normalize the audited source into a leakage-safe, three-class,
-300–500-image smoke-test dataset.
+Current milestone: review the 500-image normalized queue before smoke-test training. The
+generated three-class dataset now has group-aware splits with zero detected leakage.
 
 ### PPE Detection v3 audit
 
@@ -106,6 +106,12 @@ Run the complete audit for the first source:
 
 ```bash
 .venv/bin/construction-safety datasets audit ppe_detection_zl3mi
+```
+
+Create the configured three-class, group-aware processed dataset:
+
+```bash
+.venv/bin/construction-safety datasets normalize ppe_detection_zl3mi
 ```
 
 The audit command:

@@ -7,6 +7,7 @@ from pathlib import Path
 from construction_safety.audit import audit_dataset
 from construction_safety.datasets import dataset_presence, load_registry
 from construction_safety.manifests import load_manifest, sha256_file, validate_manifest
+from construction_safety.normalization import load_normalization_config, normalize_dataset
 
 
 def project_root() -> Path:
@@ -110,6 +111,30 @@ def command_sha256(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_datasets_normalize(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    config_path = args.config.resolve() if args.config else root / "config" / "normalization" / f"{args.source_id}.yaml"
+    config = load_normalization_config(config_path)
+    if config["source_id"] != args.source_id:
+        print("source_id does not match the normalization configuration", file=sys.stderr)
+        return 2
+    source_root = root / "data" / "raw" / args.source_id
+    output_root = root / "data" / "processed" / config["dataset_id"]
+    if not source_root.is_dir():
+        print(f"Dataset is not present: {source_root}", file=sys.stderr)
+        return 2
+    print(f"Normalizing {args.source_id} into {output_root}")
+    result = normalize_dataset(source_root, output_root, config)
+    summary = result.summary
+    print(f"Processed images: {summary['processed_image_count']:,}")
+    print(f"Processed boxes: {summary['processed_box_count']:,}")
+    print(f"Groups: {summary['group_count']:,}")
+    print(f"Leakage violations: {summary['leakage_violation_count']:,}")
+    print(f"Review queue: {summary['review_queue_count']:,}")
+    print(f"Report: {output_root / 'normalization_report.md'}")
+    return 1 if summary["leakage_violation_count"] else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="construction-safety")
     parser.set_defaults(handler=lambda _: parser.print_help() or 0)
@@ -133,6 +158,12 @@ def build_parser() -> argparse.ArgumentParser:
     audit.add_argument("--near-distance", type=int, default=4)
     audit.add_argument("--small-area-threshold", type=float, default=0.0005)
     audit.set_defaults(handler=command_datasets_audit)
+    normalize = dataset_commands.add_parser(
+        "normalize", help="create a configured three-class processed dataset"
+    )
+    normalize.add_argument("source_id")
+    normalize.add_argument("--config", type=Path)
+    normalize.set_defaults(handler=command_datasets_normalize)
 
     manifests = commands.add_parser("manifests", help="source-manifest commands")
     manifest_commands = manifests.add_subparsers(dest="manifest_command")
