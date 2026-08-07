@@ -1,0 +1,36 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.ultralytics/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+
+# Raw and generated datasets (keep manifests and placeholders only)
+data/raw/**
+!data/raw/.gitkeep
+data/processed/**
+!data/processed/.gitkeep
+data/audits/**
+!data/audits/.gitkeep
+
+# Training and inference artifacts
+runs/
+weights/
+checkpoints/
+outputs/
+*.pt
+*.pth
+*.onnx
+*.engine
+
+# Secrets
+.env
+*.key

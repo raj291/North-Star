@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "construction-safety-vision"
+version = "0.1.0"
+description = "Local-first construction PPE computer-vision tooling"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "imagehash==4.3.2",
+  "Pillow==11.3.0",
+  "PyYAML==6.0.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==8.4.1",
+]
+vision = [
+  "numpy==2.2.6",
+  "opencv-python==4.12.0.88",
+  "torch==2.7.1",
+  "torchvision==0.22.1",
+  "ultralytics==8.3.174",
+]
+
+[project.scripts]
+construction-safety = "construction_safety.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]

@@ -1,0 +1,13 @@
+source_id: REPLACE_WITH_REGISTRY_SOURCE_ID
+project_name: REPLACE_WITH_PROJECT_NAME
+project_url: https://example.com/project
+dataset_version: RECORD_THE_EXACT_VERSION
+retrieved_at: YYYY-MM-DD
+license: VERIFY_AND_RECORD_LICENSE
+original_image_count: 0
+original_classes: []
+export_format: RECORD_FORMAT
+preprocessing: []
+augmentations: []
+raw_archive_sha256: RECORD_64_CHARACTER_SHA256
+notes: ""

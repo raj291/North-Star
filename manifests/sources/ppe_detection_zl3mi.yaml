@@ -1,0 +1,28 @@
+source_id: ppe_detection_zl3mi
+project_name: PPE Detection
+project_url: https://universe.roboflow.com/ppe-4kibi/ppe-detection-zl3mi
+dataset_version: "3"
+retrieved_at: 2026-08-06
+license: CC BY 4.0
+original_image_count: 6267
+original_classes:
+  - Gloves
+  - Safety-Boot
+  - glass
+  - head
+  - helmet
+  - person
+  - vest
+export_format: YOLOv11
+preprocessing:
+  - Auto-orientation with EXIF orientation stripping
+  - Resize to 640x640 using stretch
+augmentations:
+  - Random exposure adjustment between -25 and +25 percent
+  - Random Gaussian blur between 0 and 2.25 pixels
+  - Salt-and-pepper noise applied to 5 percent of pixels
+raw_archive_sha256: 45cb3bc280ae4348baf7b3b625ec400b11f4d44daa6e39cc987b9bc0ee4123f2
+notes: >-
+  README reports 6,267 images, while the extracted export contains 6,210 image
+  files: 4,333 train, 1,248 validation, and 629 test. Each extracted image has a
+  matching non-empty label file. Preserve this discrepancy for the dataset audit.
