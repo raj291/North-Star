@@ -1,0 +1,49 @@
+dataset_id: construction_ppe_v1
+smoke_dataset_id: construction_ppe_smoke_v1
+expected_review_count: 500
+reviewed_pages:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
+  - 9
+  - 10
+  - 11
+  - 12
+  - 13
+  - 14
+  - 15
+  - 16
+  - 17
+  - 18
+  - 19
+  - 20
+  - 21
+  - 22
+  - 23
+  - 24
+  - 25
+default_status: approved
+reject_entire_group: true
+rejection_reason: invalid_person_annotation_on_ppe_product_or_equipment
+rejected_page_slots:
+  1: [4, 8, 17]
+  5: [6]
+  6: [3, 19]
+  9: [1, 13, 18]
+  12: [2, 14, 16, 18, 19]
+  13: [16, 18]
+  14: [6, 11, 12, 18]
+  15: [8, 11]
+  16: [6, 9, 19]
+  17: [2, 5, 6, 7, 9, 17, 20]
+  18: [4, 5, 10]
+  19: [3]
+  20: [1, 4]
+  23: [6]
+  24: [8, 10, 12, 16]
+  25: [5, 8, 10, 12, 16, 19]

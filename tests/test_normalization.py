@@ -1,3 +1,4 @@
+import csv
 from pathlib import Path
 
 from PIL import Image
@@ -52,6 +53,11 @@ def test_normalization_maps_classes_and_prevents_group_leakage(tmp_path: Path) -
     assert len(scene_a_splits) == 1
     assert (output / "data.yaml").is_file()
     assert (output / "manifest.csv").is_file()
+    with (output / "review_queue/review_queue.csv").open(newline="", encoding="utf-8") as handle:
+        review_rows = list(csv.DictReader(handle))
+    assert review_rows[0]["page"] == "1"
+    assert review_rows[0]["slot"] == "1"
+    assert review_rows[0]["original_relative_path"]
     labels = list((output / "labels").glob("*/*.txt"))
     assert labels
     class_ids = {line.split()[0] for path in labels for line in path.read_text().splitlines()}

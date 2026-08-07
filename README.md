@@ -10,8 +10,8 @@ predictions into persistent, reviewable safety events.
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.7.1-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Ultralytics](https://img.shields.io/badge/Ultralytics-8.3.174-111F68?logo=yolo&logoColor=white)](https://docs.ultralytics.com/)
-[![Tests](https://img.shields.io/badge/tests-8%20passing-2ea44f)](#verification)
-[![Phase](https://img.shields.io/badge/phase-dataset%20audit-f59e0b)](#project-status)
+[![Tests](https://img.shields.io/badge/tests-12%20passing-2ea44f)](#verification)
+[![Phase](https://img.shields.io/badge/phase-baseline%20training-f59e0b)](#project-status)
 
 </div>
 
@@ -54,7 +54,7 @@ It is not represented as an object class.
 ```mermaid
 flowchart LR
     P1["1 · Foundations ✓"] --> P2["2 · Dataset audit ✓"]
-    P2 --> P3["3 · Normalize + split"]
+    P2 --> P3["3 · Normalize + split ✓"]
     P3 --> P4["4 · Baseline training"]
     P4 --> P5["5 · Video inference"]
     P5 --> P6["6 · ByteTrack"]
@@ -63,11 +63,13 @@ flowchart LR
 
     style P1 fill:#14532d,color:#fff,stroke:#4ade80
     style P2 fill:#14532d,color:#fff,stroke:#4ade80
-    style P3 fill:#78350f,color:#fff,stroke:#fbbf24
+    style P3 fill:#14532d,color:#fff,stroke:#4ade80
+    style P4 fill:#78350f,color:#fff,stroke:#fbbf24
 ```
 
-Current milestone: review the 500-image normalized queue before smoke-test training. The
-generated three-class dataset now has group-aware splits with zero detected leakage.
+Current milestone: train the first credible detector baseline. The 500-image normalization
+review is complete, 394 records are approved for the smoke subset, and Experiment 0 proved
+the training pipeline while correctly failing the visual detection-quality gate.
 
 ### PPE Detection v3 audit
 
@@ -112,6 +114,18 @@ Create the configured three-class, group-aware processed dataset:
 
 ```bash
 .venv/bin/construction-safety datasets normalize ppe_detection_zl3mi
+```
+
+Apply the tracked visual-review decisions and reproduce the approved smoke subset:
+
+```bash
+.venv/bin/construction-safety datasets apply-review construction_ppe_v1
+```
+
+Run the tracked Experiment 0 configuration (generated runs and weights stay outside Git):
+
+```bash
+.venv/bin/construction-safety experiments smoke
 ```
 
 The audit command:
@@ -176,7 +190,7 @@ North-Star/
 .venv/bin/pytest
 ```
 
-Current result: **8 tests passing**.
+Current result: **12 tests passing**.
 
 ## Safety and privacy boundaries
 

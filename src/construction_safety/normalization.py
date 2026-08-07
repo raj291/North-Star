@@ -361,15 +361,21 @@ def write_review_queue(
     with (review_root / "review_queue.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle,
-            fieldnames=["processed_filename", "split", "group_id", "classes", "review_status", "notes"],
+            fieldnames=[
+                "page", "slot", "processed_filename", "split", "group_id",
+                "original_relative_path", "classes", "review_status", "notes",
+            ],
         )
         writer.writeheader()
-        for record in review:
+        for index, record in enumerate(review):
             writer.writerow(
                 {
+                    "page": index // 20 + 1,
+                    "slot": index % 20 + 1,
                     "processed_filename": record.output_name,
                     "split": record.split,
                     "group_id": record.group_id,
+                    "original_relative_path": record.source.relative_image,
                     "classes": "|".join(
                         target_classes[class_id]
                         for class_id in sorted({box.class_id for box in record.boxes})

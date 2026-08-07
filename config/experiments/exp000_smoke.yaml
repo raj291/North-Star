@@ -1,0 +1,14 @@
+experiment_id: exp000_smoke
+description: Pipeline smoke test on the manually reviewed construction PPE subset
+model: yolo11n.pt
+dataset_id: construction_ppe_smoke_v1
+epochs: 2
+image_size: 320
+batch_size: 8
+workers: 0
+device: mps
+seed: 42
+deterministic: true
+pretrained: true
+patience: 10
+unseen_image_count: 20

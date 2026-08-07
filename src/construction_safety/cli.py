@@ -6,8 +6,10 @@ from pathlib import Path
 
 from construction_safety.audit import audit_dataset
 from construction_safety.datasets import dataset_presence, load_registry
+from construction_safety.experiments import load_experiment_config, run_smoke_experiment
 from construction_safety.manifests import load_manifest, sha256_file, validate_manifest
 from construction_safety.normalization import load_normalization_config, normalize_dataset
+from construction_safety.review import apply_review, load_review_config
 
 
 def project_root() -> Path:
@@ -111,6 +113,19 @@ def command_sha256(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_experiments_smoke(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    config_path = args.config.resolve() if args.config else root / "config" / "experiments" / "exp000_smoke.yaml"
+    config = load_experiment_config(config_path)
+    print(f"Running {config['experiment_id']} with {config['model']} on {config['device']}")
+    run_dir, metadata = run_smoke_experiment(root, config_path)
+    print(f"Run: {run_dir}")
+    print(f"Validation metrics: {metadata['validation_metrics']}")
+    print(f"Test metrics: {metadata['test_metrics']}")
+    print(f"Unseen image predictions: {run_dir / 'unseen_images'}")
+    return 0
+
+
 def command_datasets_normalize(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     config_path = args.config.resolve() if args.config else root / "config" / "normalization" / f"{args.source_id}.yaml"
@@ -133,6 +148,27 @@ def command_datasets_normalize(args: argparse.Namespace) -> int:
     print(f"Review queue: {summary['review_queue_count']:,}")
     print(f"Report: {output_root / 'normalization_report.md'}")
     return 1 if summary["leakage_violation_count"] else 0
+
+
+def command_datasets_apply_review(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    config_path = args.config.resolve() if args.config else root / "config" / "reviews" / f"{args.dataset_id}.yaml"
+    config = load_review_config(config_path)
+    if config["dataset_id"] != args.dataset_id:
+        print("dataset_id does not match the review configuration", file=sys.stderr)
+        return 2
+    source_root = root / "data" / "processed" / args.dataset_id
+    output_root = root / "data" / "processed" / config["smoke_dataset_id"]
+    print(f"Applying reviewed decisions to {source_root}")
+    result = apply_review(source_root, output_root, config)
+    summary = result.summary
+    print(f"Reviewed images: {summary['reviewed_image_count']:,}")
+    print(f"Approved images: {summary['approved_image_count']:,}")
+    print(f"Rejected images: {summary['rejected_image_count']:,}")
+    print(f"Rejected groups: {summary['rejected_group_count']:,}")
+    print(f"Review gate passed: {summary['review_gate_passed']}")
+    print(f"Smoke dataset: {output_root}")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -164,6 +200,12 @@ def build_parser() -> argparse.ArgumentParser:
     normalize.add_argument("source_id")
     normalize.add_argument("--config", type=Path)
     normalize.set_defaults(handler=command_datasets_normalize)
+    apply_review_parser = dataset_commands.add_parser(
+        "apply-review", help="apply reviewed decisions and create a smoke-test dataset"
+    )
+    apply_review_parser.add_argument("dataset_id")
+    apply_review_parser.add_argument("--config", type=Path)
+    apply_review_parser.set_defaults(handler=command_datasets_apply_review)
 
     manifests = commands.add_parser("manifests", help="source-manifest commands")
     manifest_commands = manifests.add_subparsers(dest="manifest_command")
@@ -173,6 +215,12 @@ def build_parser() -> argparse.ArgumentParser:
     checksum = commands.add_parser("sha256", help="calculate a raw archive SHA-256")
     checksum.add_argument("path", type=Path)
     checksum.set_defaults(handler=command_sha256)
+
+    experiments = commands.add_parser("experiments", help="reproducible model experiments")
+    experiment_commands = experiments.add_subparsers(dest="experiment_command")
+    smoke = experiment_commands.add_parser("smoke", help="run Experiment 0 smoke training")
+    smoke.add_argument("--config", type=Path)
+    smoke.set_defaults(handler=command_experiments_smoke)
     return parser
 
 

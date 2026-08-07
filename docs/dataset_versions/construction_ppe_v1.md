@@ -4,7 +4,7 @@
 - Source: `ppe_detection_zl3mi`, dataset version 3
 - Normalization seed: 42
 - Target ontology: `person`, `hardhat`, `safety_vest`
-- Status: awaiting normalized review-queue approval
+- Status: normalized review complete; smoke-test subset approved
 
 ## Conversion result
 
@@ -44,6 +44,11 @@ Generated datasets remain outside Git. The tracked normalization configuration i
 
 ## Gate
 
-Do not begin a serious baseline run until the 500 normalized samples have been reviewed.
-Rejected or corrected records must produce a new processed dataset version instead of
-overwriting this version's decision history.
+All 500 normalized samples were visually reviewed. Forty related-image groups were rejected
+because inherited source labels incorrectly treated PPE product layouts or equipment as
+`person`. Group-level exclusion rejected 106 queue records and approved 394 records.
+
+The reviewed `construction_ppe_smoke_v1` subset contains 272 train, 50 validation, and 72
+test images with zero group leakage. Its manifest SHA-256 is
+`a0e0c3bf865d224325f40f2cc101049cea4e54c821c52ba5f40d85574027a845`. The tracked decision
+policy is `config/reviews/construction_ppe_v1.yaml`.
