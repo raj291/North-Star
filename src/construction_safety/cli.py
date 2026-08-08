@@ -437,7 +437,7 @@ def build_parser() -> argparse.ArgumentParser:
     webcam.add_argument("--device", default="auto", help="auto, cpu, mps, or CUDA device")
     webcam.add_argument("--image-size", type=int, default=640)
     webcam.add_argument("--person-confidence", type=float, default=0.35)
-    webcam.add_argument("--hardhat-confidence", type=float, default=0.25)
+    webcam.add_argument("--hardhat-confidence", type=float, default=0.50)
     webcam.add_argument("--min-person-height", type=float, default=80.0)
     webcam.add_argument("--head-fraction", type=float, default=0.3)
     webcam.add_argument("--show-head-regions", action="store_true")

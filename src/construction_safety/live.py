@@ -24,7 +24,7 @@ class LiveHelmetConfig:
     device: str = "auto"
     image_size: int = 640
     person_confidence: float = 0.35
-    hardhat_confidence: float = 0.25
+    hardhat_confidence: float = 0.50
     min_person_height: float = 80.0
     head_fraction: float = 0.3
     mirror: bool = True

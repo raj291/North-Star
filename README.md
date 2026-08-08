@@ -233,7 +233,7 @@ North-Star/
 .venv/bin/pytest
 ```
 
-Current result: **25 tests passing**.
+Current result: **26 tests passing**.
 
 ## Safety and privacy boundaries
 
