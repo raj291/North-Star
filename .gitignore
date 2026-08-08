@@ -26,6 +26,7 @@ runs/
 weights/
 checkpoints/
 outputs/
+*.zip
 *.pt
 *.pth
 *.onnx

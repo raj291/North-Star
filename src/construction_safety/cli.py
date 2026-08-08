@@ -11,6 +11,8 @@ from construction_safety.experiments import (
     run_detection_experiment,
     run_smoke_experiment,
 )
+from construction_safety.inference import VideoInferenceConfig, run_video_inference
+from construction_safety.live import LiveHelmetConfig, run_live_helmet_detection
 from construction_safety.manifests import load_manifest, sha256_file, validate_manifest
 from construction_safety.normalization import load_normalization_config, normalize_dataset
 from construction_safety.review import apply_review, load_review_config
@@ -145,6 +147,88 @@ def command_experiments_train(args: argparse.Namespace) -> int:
     print(f"Run: {run_dir}")
     print(f"Validation metrics: {metadata['validation_metrics']}")
     print(f"Test metrics: {metadata['test_metrics']}")
+    return 0
+
+
+def command_inference_video(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    default_model = root.joinpath(
+        "runs", "detect", "exp001_two_class_ppe_cuda", "weights", "best.pt"
+    )
+    model = args.model.resolve() if args.model else default_model
+    output_dir = (
+        args.output_dir.resolve()
+        if args.output_dir
+        else root / "outputs" / "video_inference" / args.source.stem
+    )
+    config = VideoInferenceConfig(
+        source=args.source.resolve(),
+        model=model,
+        output_dir=output_dir,
+        device=args.device,
+        image_size=args.image_size,
+        confidence=args.confidence,
+        iou=args.iou,
+        max_detections=args.max_detections,
+        frame_stride=args.frame_stride,
+        max_frames=args.max_frames,
+        codec=args.codec,
+        overwrite=args.overwrite,
+    )
+    try:
+        result = run_video_inference(
+            config,
+            progress_callback=lambda read, inferred: print(
+                f"Progress: {read:,} frames read, {inferred:,} inferred", flush=True
+            ),
+        )
+    except (FileNotFoundError, FileExistsError, RuntimeError, ValueError) as exc:
+        print(f"Video inference failed: {exc}", file=sys.stderr)
+        return 2
+
+    print(f"Annotated video: {result.video_path}")
+    print(f"Detections: {result.detections_path}")
+    print(f"Summary: {result.summary_path}")
+    print(f"Frames: {result.frames_inferred:,} inferred / {result.frames_read:,} read")
+    print(f"Detections: {result.detections:,}")
+    print(f"Average inference: {result.average_inference_ms:.1f} ms")
+    print(f"Inference throughput: {result.inference_fps:.1f} FPS")
+    print(f"End-to-end throughput: {result.end_to_end_fps:.1f} FPS")
+    return 0
+
+
+def command_inference_webcam(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    default_ppe_model = root.joinpath(
+        "runs", "detect", "exp001_two_class_ppe_cuda", "weights", "best.pt"
+    )
+    local_person_model = root / "yolo11n.pt"
+    config = LiveHelmetConfig(
+        ppe_model=args.ppe_model.resolve() if args.ppe_model else default_ppe_model,
+        person_model=(
+            str(args.person_model.resolve())
+            if args.person_model
+            else str(local_person_model) if local_person_model.is_file() else "yolo11n.pt"
+        ),
+        camera_index=args.camera,
+        device=args.device,
+        image_size=args.image_size,
+        person_confidence=args.person_confidence,
+        hardhat_confidence=args.hardhat_confidence,
+        min_person_height=args.min_person_height,
+        head_fraction=args.head_fraction,
+        mirror=not args.no_mirror,
+        show_head_regions=args.show_head_regions,
+        max_frames=args.max_frames,
+    )
+    try:
+        result = run_live_helmet_detection(config)
+    except (FileNotFoundError, RuntimeError, ValueError) as exc:
+        print(f"Live inference failed: {exc}", file=sys.stderr)
+        return 2
+    print(f"Frames processed: {result.frames:,}")
+    print(f"Average processing: {result.average_processing_ms:.1f} ms")
+    print(f"Average throughput: {result.average_fps:.1f} FPS")
     return 0
 
 
@@ -290,6 +374,46 @@ def build_parser() -> argparse.ArgumentParser:
         help="copy periodic checkpoints and final artifacts to this directory",
     )
     train.set_defaults(handler=command_experiments_train)
+
+    inference = commands.add_parser("inference", help="run local model inference")
+    inference_commands = inference.add_subparsers(dest="inference_command")
+    video = inference_commands.add_parser(
+        "video", help="annotate a recorded video and write JSONL detections"
+    )
+    video.add_argument("source", type=Path, help="input video path")
+    video.add_argument(
+        "--model",
+        type=Path,
+        help="checkpoint path (defaults to the Experiment 1 best checkpoint)",
+    )
+    video.add_argument("--output-dir", type=Path)
+    video.add_argument("--device", default="auto", help="auto, cpu, mps, or CUDA device")
+    video.add_argument("--image-size", type=int, default=640)
+    video.add_argument("--confidence", type=float, default=0.25)
+    video.add_argument("--iou", type=float, default=0.7)
+    video.add_argument("--max-detections", type=int, default=300)
+    video.add_argument("--frame-stride", type=int, default=1)
+    video.add_argument("--max-frames", type=int)
+    video.add_argument("--codec", default="mp4v")
+    video.add_argument("--overwrite", action="store_true")
+    video.set_defaults(handler=command_inference_video)
+
+    webcam = inference_commands.add_parser(
+        "webcam", help="observe live person and hardhat detections from a camera"
+    )
+    webcam.add_argument("--camera", type=int, default=0)
+    webcam.add_argument("--ppe-model", type=Path)
+    webcam.add_argument("--person-model", type=Path)
+    webcam.add_argument("--device", default="auto", help="auto, cpu, mps, or CUDA device")
+    webcam.add_argument("--image-size", type=int, default=640)
+    webcam.add_argument("--person-confidence", type=float, default=0.35)
+    webcam.add_argument("--hardhat-confidence", type=float, default=0.25)
+    webcam.add_argument("--min-person-height", type=float, default=80.0)
+    webcam.add_argument("--head-fraction", type=float, default=0.3)
+    webcam.add_argument("--show-head-regions", action="store_true")
+    webcam.add_argument("--no-mirror", action="store_true")
+    webcam.add_argument("--max-frames", type=int, help=argparse.SUPPRESS)
+    webcam.set_defaults(handler=command_inference_webcam)
     return parser
 
 
