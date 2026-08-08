@@ -18,16 +18,18 @@ def write_label(path: Path, content: str = "0 0.5 0.5 0.5 0.5\n") -> None:
 def test_parse_yolo_label_flags_invalid_and_small_boxes(tmp_path: Path) -> None:
     label = tmp_path / "sample.txt"
     label.write_text(
-        "0 0.5 0.5 0.01 0.01\n"
-        "3 0.5 0.5 0.2 0.2\n"
-        "0 1.1 0.5 0.2 0.2\n",
+        "0 0.5 0.5 0.01 0.01\n3 0.5 0.5 0.2 0.2\n0 1.1 0.5 0.2 0.2\n",
         encoding="utf-8",
     )
     boxes, issues = parse_yolo_label(
         label, 2, "train", "train/images/sample.jpg", "train/labels/sample.txt", 0.0005
     )
     assert len(boxes) == 1
-    assert {issue.code for issue in issues} == {"extremely_small_box", "unknown_class_id", "center_out_of_range"}
+    assert {issue.code for issue in issues} == {
+        "extremely_small_box",
+        "unknown_class_id",
+        "center_out_of_range",
+    }
 
 
 def test_audit_writes_reports_and_detects_cross_split_duplicate(tmp_path: Path) -> None:

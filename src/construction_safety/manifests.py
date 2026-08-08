@@ -10,7 +10,6 @@ import yaml
 
 from construction_safety.datasets import DatasetSource
 
-
 REQUIRED_FIELDS = {
     "source_id",
     "project_name",

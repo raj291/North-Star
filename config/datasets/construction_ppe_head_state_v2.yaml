@@ -1,0 +1,19 @@
+dataset_id: construction_ppe_head_state_v2
+base_dataset_id: construction_ppe_two_class_full_v1
+headwear_source_id: abc_nbcze_v1
+target_classes:
+  - hardhat
+  - safety_vest
+  - unprotected_head
+source_mapping:
+  helmet: hardhat
+  head: unprotected_head
+crop_context_scale: 1.6
+minimum_anchor_pixels: 32
+samples_per_source_class: 1200
+near_duplicate_hamming_distance: 4
+split_ratios:
+  train: 0.70
+  val: 0.15
+  test: 0.15
+seed: 42

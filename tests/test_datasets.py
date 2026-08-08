@@ -8,7 +8,7 @@ from construction_safety.datasets import dataset_presence, load_registry
 def test_registry_loads_all_roadmap_sources() -> None:
     root = Path(__file__).resolve().parents[1]
     sources = load_registry(root / "config" / "dataset_registry.csv")
-    assert len(sources) == 9
+    assert len(sources) == 10
     assert [source.source_id for source in sources[:3]] == [
         "ppe_detection_zl3mi",
         "construction_management",

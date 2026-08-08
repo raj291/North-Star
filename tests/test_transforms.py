@@ -8,7 +8,8 @@ from construction_safety.transforms import load_class_selection_config, package_
 def test_load_class_selection_config(tmp_path: Path) -> None:
     path = tmp_path / "classes.yaml"
     document = {
-        "source_dataset_id": "source", "dataset_id": "target",
+        "source_dataset_id": "source",
+        "dataset_id": "target",
         "class_mapping": {"hardhat": "hardhat"},
         "keep_images_without_selected_boxes": True,
     }

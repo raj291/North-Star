@@ -20,6 +20,7 @@ data/processed/**
 !data/processed/.gitkeep
 data/audits/**
 !data/audits/.gitkeep
+abc.v1i.yolov11/
 
 # Training and inference artifacts
 runs/

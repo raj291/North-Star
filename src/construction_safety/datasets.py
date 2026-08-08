@@ -78,5 +78,7 @@ def load_registry(path: Path) -> list[DatasetSource]:
     return sorted(sources, key=lambda source: source.priority)
 
 
-def dataset_presence(sources: list[DatasetSource], raw_root: Path) -> list[tuple[DatasetSource, bool]]:
+def dataset_presence(
+    sources: list[DatasetSource], raw_root: Path
+) -> list[tuple[DatasetSource, bool]]:
     return [(source, (raw_root / source.expected_directory).is_dir()) for source in sources]

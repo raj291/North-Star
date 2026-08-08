@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import math
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from construction_safety.manifests import sha256_file
 
@@ -93,9 +94,7 @@ def detections_from_result(result: Any) -> list[dict[str, Any]]:
     ):
         class_id = int(class_id_value)
         class_name = (
-            names[class_id]
-            if not isinstance(names, dict)
-            else names.get(class_id, str(class_id))
+            names[class_id] if not isinstance(names, dict) else names.get(class_id, str(class_id))
         )
         detections.append(
             {
@@ -179,9 +178,7 @@ def run_video_inference(
 
         height, width = frame.shape[:2]
         fourcc = cv2_module.VideoWriter_fourcc(*config.codec)
-        writer = cv2_module.VideoWriter(
-            str(partial_video), fourcc, source_fps, (width, height)
-        )
+        writer = cv2_module.VideoWriter(str(partial_video), fourcc, source_fps, (width, height))
         if not writer.isOpened():
             raise ValueError(
                 f"could not create output video with codec {config.codec}: {video_path}"

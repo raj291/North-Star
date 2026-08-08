@@ -16,7 +16,10 @@ def load_class_selection_config(path: Path) -> dict[str, Any]:
     with path.open(encoding="utf-8") as handle:
         config = yaml.safe_load(handle)
     required = {
-        "source_dataset_id", "dataset_id", "class_mapping", "keep_images_without_selected_boxes"
+        "source_dataset_id",
+        "dataset_id",
+        "class_mapping",
+        "keep_images_without_selected_boxes",
     }
     if not isinstance(config, dict) or required - config.keys():
         raise ValueError("class-selection configuration is incomplete")
@@ -55,7 +58,9 @@ def select_classes(source_root: Path, output_root: Path, config: dict[str, Any])
     rejected_groups: set[str] = set()
     review_dataset_id = config.get("exclude_rejected_groups_from")
     if review_dataset_id:
-        review_csv = source_root.parent / str(review_dataset_id) / "review_queue" / "review_queue.csv"
+        review_csv = (
+            source_root.parent / str(review_dataset_id) / "review_queue" / "review_queue.csv"
+        )
         if not review_csv.is_file():
             raise FileNotFoundError(f"review decisions are missing: {review_csv}")
         with review_csv.open(newline="", encoding="utf-8") as handle:
@@ -99,14 +104,18 @@ def select_classes(source_root: Path, output_root: Path, config: dict[str, Any])
         )
         updated = dict(row)
         updated["source_dataset_id"] = config["source_dataset_id"]
-        updated["selected_target_class_ids"] = "|".join(str(value) for value in sorted(selected_ids))
+        updated["selected_target_class_ids"] = "|".join(
+            str(value) for value in sorted(selected_ids)
+        )
         updated["selected_box_count"] = str(len(selected))
         manifest_rows.append(updated)
         split_counts[split] += 1
 
     data_yaml = {
         "path": str(output_root.resolve()),
-        "train": "images/train", "val": "images/val", "test": "images/test",
+        "train": "images/train",
+        "val": "images/val",
+        "test": "images/test",
         "names": {class_id: name for class_id, name in enumerate(target_names)},
     }
     (working / "data.yaml").write_text(yaml.safe_dump(data_yaml, sort_keys=False), encoding="utf-8")

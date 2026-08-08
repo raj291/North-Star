@@ -11,6 +11,7 @@ from construction_safety.experiments import (
     run_detection_experiment,
     run_smoke_experiment,
 )
+from construction_safety.headwear import build_headwear_finetune_dataset
 from construction_safety.inference import VideoInferenceConfig, run_video_inference
 from construction_safety.live import LiveHelmetConfig, run_live_helmet_detection
 from construction_safety.manifests import load_manifest, sha256_file, validate_manifest
@@ -38,7 +39,9 @@ def command_datasets_status(args: argparse.Namespace) -> int:
         print(f"{status:<8} {source.stage:<10} {source.source_id:<29} {source.project_name}")
     present_count = sum(present for _, present in rows)
     print(f"\n{present_count}/{len(rows)} registered sources present")
-    missing_primary = [source.source_id for source, present in rows if source.is_primary and not present]
+    missing_primary = [
+        source.source_id for source, present in rows if source.is_primary and not present
+    ]
     if missing_primary:
         print("Primary sources still needed: " + ", ".join(missing_primary))
     return 0
@@ -126,7 +129,11 @@ def command_sha256(args: argparse.Namespace) -> int:
 
 def command_experiments_smoke(args: argparse.Namespace) -> int:
     root = args.root.resolve()
-    config_path = args.config.resolve() if args.config else root / "config" / "experiments" / "exp000_smoke.yaml"
+    config_path = (
+        args.config.resolve()
+        if args.config
+        else root / "config" / "experiments" / "exp000_smoke.yaml"
+    )
     config = load_experiment_config(config_path)
     print(f"Running {config['experiment_id']} with {config['model']} on {config['device']}")
     run_dir, metadata = run_smoke_experiment(root, config_path)
@@ -208,7 +215,9 @@ def command_inference_webcam(args: argparse.Namespace) -> int:
         person_model=(
             str(args.person_model.resolve())
             if args.person_model
-            else str(local_person_model) if local_person_model.is_file() else "yolo11n.pt"
+            else str(local_person_model)
+            if local_person_model.is_file()
+            else "yolo11n.pt"
         ),
         camera_index=args.camera,
         device=args.device,
@@ -234,7 +243,11 @@ def command_inference_webcam(args: argparse.Namespace) -> int:
 
 def command_datasets_normalize(args: argparse.Namespace) -> int:
     root = args.root.resolve()
-    config_path = args.config.resolve() if args.config else root / "config" / "normalization" / f"{args.source_id}.yaml"
+    config_path = (
+        args.config.resolve()
+        if args.config
+        else root / "config" / "normalization" / f"{args.source_id}.yaml"
+    )
     config = load_normalization_config(config_path)
     if config["source_id"] != args.source_id:
         print("source_id does not match the normalization configuration", file=sys.stderr)
@@ -258,7 +271,11 @@ def command_datasets_normalize(args: argparse.Namespace) -> int:
 
 def command_datasets_apply_review(args: argparse.Namespace) -> int:
     root = args.root.resolve()
-    config_path = args.config.resolve() if args.config else root / "config" / "reviews" / f"{args.dataset_id}.yaml"
+    config_path = (
+        args.config.resolve()
+        if args.config
+        else root / "config" / "reviews" / f"{args.dataset_id}.yaml"
+    )
     config = load_review_config(config_path)
     if config["dataset_id"] != args.dataset_id:
         print("dataset_id does not match the review configuration", file=sys.stderr)
@@ -287,10 +304,7 @@ def command_datasets_select_classes(args: argparse.Namespace) -> int:
     print(f"Images: {summary['image_count']:,}")
     print(f"Boxes: {summary['class_box_counts']}")
     print(f"Empty-label negatives: {summary['empty_label_image_count']:,}")
-    print(
-        "Rejected-group images excluded: "
-        f"{summary['excluded_rejected_group_image_count']:,}"
-    )
+    print(f"Rejected-group images excluded: {summary['excluded_rejected_group_image_count']:,}")
     print(f"Leakage violations: {summary['group_leakage_violation_count']:,}")
     return 0
 
@@ -303,6 +317,16 @@ def command_datasets_package(args: argparse.Namespace) -> int:
     print(f"Files: {result['file_count']:,}")
     print(f"Size: {result['size_bytes'] / (1024 * 1024):.1f} MiB")
     print(f"SHA-256: {result['sha256']}")
+    return 0
+
+
+def command_datasets_build_headwear(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    output_root, summary = build_headwear_finetune_dataset(root, args.config.resolve())
+    print(f"Dataset: {output_root}")
+    print(f"Split images: {summary['split_image_counts']}")
+    print(f"Headwear crops: {summary['headwear_crop_counts']}")
+    print(f"Headwear anchors: {summary['headwear_anchor_counts']}")
     return 0
 
 
@@ -352,6 +376,11 @@ def build_parser() -> argparse.ArgumentParser:
     package_parser.add_argument("dataset_id")
     package_parser.add_argument("--output", type=Path, required=True)
     package_parser.set_defaults(handler=command_datasets_package)
+    headwear_parser = dataset_commands.add_parser(
+        "build-headwear", help="build replay-safe hardhat/head fine-tuning data"
+    )
+    headwear_parser.add_argument("--config", type=Path, required=True)
+    headwear_parser.set_defaults(handler=command_datasets_build_headwear)
 
     manifests = commands.add_parser("manifests", help="source-manifest commands")
     manifest_commands = manifests.add_subparsers(dest="manifest_command")
@@ -370,7 +399,8 @@ def build_parser() -> argparse.ArgumentParser:
     train = experiment_commands.add_parser("train", help="run a configured detection experiment")
     train.add_argument("--config", type=Path, required=True)
     train.add_argument(
-        "--backup-dir", type=Path,
+        "--backup-dir",
+        type=Path,
         help="copy periodic checkpoints and final artifacts to this directory",
     )
     train.set_defaults(handler=command_experiments_train)

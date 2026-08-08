@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from construction_safety.association import (
     Box,
@@ -86,9 +87,7 @@ def _draw_label(
     thickness = 2
     (width, height), baseline = cv2_module.getTextSize(text, font, scale, thickness)
     label_top = max(0, y - height - baseline - 8)
-    cv2_module.rectangle(
-        frame, (x, label_top), (x + width + 8, y), color, thickness=-1
-    )
+    cv2_module.rectangle(frame, (x, label_top), (x + width + 8, y), color, thickness=-1)
     cv2_module.putText(
         frame,
         text,
@@ -233,9 +232,13 @@ def run_live_helmet_detection(
             detected = sum(item.state is HelmetState.DETECTED for item in associations)
             not_detected = sum(item.state is HelmetState.NOT_DETECTED for item in associations)
             unknown = sum(item.state is HelmetState.UNKNOWN for item in associations)
+            status = (
+                f"FPS {smoothed_fps:.1f} | people {len(persons)} | helmet {detected} | "
+                f"not detected {not_detected} | unknown {unknown}"
+            )
             cv2_module.putText(
                 frame,
-                f"FPS {smoothed_fps:.1f} | people {len(persons)} | helmet {detected} | not detected {not_detected} | unknown {unknown}",
+                status,
                 (12, 28),
                 cv2_module.FONT_HERSHEY_SIMPLEX,
                 0.6,

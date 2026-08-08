@@ -5,7 +5,6 @@ import csv
 import hashlib
 import os
 import shutil
-import sys
 import zipfile
 from pathlib import Path
 
@@ -40,14 +39,15 @@ def validate_dataset(dataset_root: Path) -> None:
     images = list((dataset_root / "images").glob("*/*"))
     labels = list((dataset_root / "labels").glob("*/*.txt"))
     if len(manifest) != len(images) or len(images) != len(labels):
-        raise ValueError(
-            f"dataset count mismatch: manifest={len(manifest)}, images={len(images)}, labels={len(labels)}"
-        )
-    document = yaml.safe_load((dataset_root / "data.yaml").read_text(encoding="utf-8"))
-    document["path"] = str(dataset_root.resolve())
-    (dataset_root / "data.yaml").write_text(
-        yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
-    )
+        counts = f"manifest={len(manifest)}, images={len(images)}, labels={len(labels)}"
+        raise ValueError(f"dataset count mismatch: {counts}")
+    dataset_yamls = sorted(dataset_root.glob("data*.yaml"))
+    if not dataset_yamls:
+        raise ValueError("dataset does not contain a data YAML file")
+    for yaml_path in dataset_yamls:
+        document = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+        document["path"] = str(dataset_root.resolve())
+        yaml_path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
 
 
 def main() -> int:
@@ -57,6 +57,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--backup-dir", type=Path, required=True)
     parser.add_argument("--expected-sha256")
+    parser.add_argument("--model", type=Path)
     args = parser.parse_args()
 
     if not torch.cuda.is_available():
@@ -78,7 +79,10 @@ def main() -> int:
     print(f"CUDA device: {torch.cuda.get_device_name(0)}")
     print(f"Dataset: {dataset_root}")
     run_dir, metadata = run_detection_experiment(
-        root, args.config.resolve(), backup_root=args.backup_dir.resolve()
+        root,
+        args.config.resolve(),
+        backup_root=args.backup_dir.resolve(),
+        model_override=args.model.resolve() if args.model else None,
     )
     print(f"Completed: {run_dir}")
     print(f"Test metrics: {metadata['test_metrics']}")

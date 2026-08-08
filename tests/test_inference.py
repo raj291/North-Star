@@ -58,9 +58,7 @@ def test_output_paths_preserve_source_stem() -> None:
 
 
 def test_detections_are_serializable_and_named() -> None:
-    result = SimpleNamespace(
-        boxes=FakeBoxes(), names={0: "hardhat", 1: "safety_vest"}
-    )
+    result = SimpleNamespace(boxes=FakeBoxes(), names={0: "hardhat", 1: "safety_vest"})
     assert detections_from_result(result) == [
         {
             "class_id": 1,

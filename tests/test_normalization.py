@@ -21,7 +21,9 @@ def test_normalization_maps_classes_and_prevents_group_leakage(tmp_path: Path) -
     (source / "data.yaml").write_text(
         "names: [Gloves, head, helmet, person, vest]\n", encoding="utf-8"
     )
-    make_pair(source, "train", "scene_a.rf.one", (255, 0, 0), "3 0.5 0.5 0.8 0.8\n2 0.5 0.2 0.2 0.2\n")
+    make_pair(
+        source, "train", "scene_a.rf.one", (255, 0, 0), "3 0.5 0.5 0.8 0.8\n2 0.5 0.2 0.2 0.2\n"
+    )
     make_pair(source, "valid", "scene_a.rf.two", (250, 0, 0), "3 0.5 0.5 0.8 0.8\n")
     make_pair(source, "test", "scene_b.rf.one", (0, 255, 0), "4 0.5 0.5 0.4 0.5\n")
     make_pair(source, "train", "negative.rf.one", (0, 0, 255), "0 0.5 0.5 0.2 0.2\n")

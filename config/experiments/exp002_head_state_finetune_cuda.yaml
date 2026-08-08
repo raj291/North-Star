@@ -1,0 +1,31 @@
+experiment_id: exp002_head_state_finetune_cuda
+description: Hardhat, vest, and unprotected-head fine-tuning from Experiment 1 best.pt
+model: runs/detect/exp001_two_class_ppe_cuda/weights/best.pt
+dataset_id: construction_ppe_head_state_v2
+epochs: 25
+image_size: 640
+batch_size: -1
+evaluation_batch_size: 16
+workers: 4
+device: 0
+seed: 42
+deterministic: false
+pretrained: true
+patience: 8
+unseen_image_count: 40
+cache: disk
+amp: true
+save_period: 5
+optimizer: AdamW
+learning_rate: 0.001
+final_learning_rate_factor: 0.01
+cosine_learning_rate: true
+close_mosaic: 5
+max_detections: 300
+final_validation_confidence: 0.001
+cleanup_accelerator_cache_each_epoch: false
+cuda_allocator: expandable_segments:True
+plots: true
+additional_test_sets:
+  - name: headwear_challenge
+    data_yaml: data_headwear_challenge.yaml

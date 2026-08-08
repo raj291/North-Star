@@ -7,14 +7,13 @@ import math
 import random
 import statistics
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable
 
 import imagehash
 import yaml
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 BOX_COLORS = (
@@ -128,7 +127,9 @@ def parse_yolo_label(
 
     if not lines:
         issues.append(
-            AuditIssue("warning", "empty_label", split, relative_image, relative_label, "no objects")
+            AuditIssue(
+                "warning", "empty_label", split, relative_image, relative_label, "no objects"
+            )
         )
     for line_number, line in enumerate(lines, start=1):
         tokens = line.split()
@@ -163,7 +164,11 @@ def parse_yolo_label(
         if not all(math.isfinite(value) for value in values):
             issues.append(
                 AuditIssue(
-                    "error", "non_finite_box", split, relative_image, relative_label,
+                    "error",
+                    "non_finite_box",
+                    split,
+                    relative_image,
+                    relative_label,
                     f"line {line_number}: box contains NaN or infinity",
                 )
             )
@@ -171,7 +176,11 @@ def parse_yolo_label(
         if not 0 <= class_id < class_count:
             issues.append(
                 AuditIssue(
-                    "error", "unknown_class_id", split, relative_image, relative_label,
+                    "error",
+                    "unknown_class_id",
+                    split,
+                    relative_image,
+                    relative_label,
                     f"line {line_number}: class {class_id} is outside 0..{class_count - 1}",
                 )
             )
@@ -179,7 +188,11 @@ def parse_yolo_label(
         if not (0 <= center_x <= 1 and 0 <= center_y <= 1):
             issues.append(
                 AuditIssue(
-                    "error", "center_out_of_range", split, relative_image, relative_label,
+                    "error",
+                    "center_out_of_range",
+                    split,
+                    relative_image,
+                    relative_label,
                     f"line {line_number}: center=({center_x:g}, {center_y:g})",
                 )
             )
@@ -187,7 +200,11 @@ def parse_yolo_label(
         if width <= 0 or height <= 0:
             issues.append(
                 AuditIssue(
-                    "error", "zero_area_box", split, relative_image, relative_label,
+                    "error",
+                    "zero_area_box",
+                    split,
+                    relative_image,
+                    relative_label,
                     f"line {line_number}: size=({width:g}, {height:g})",
                 )
             )
@@ -195,7 +212,11 @@ def parse_yolo_label(
         if width > 1 or height > 1:
             issues.append(
                 AuditIssue(
-                    "error", "size_out_of_range", split, relative_image, relative_label,
+                    "error",
+                    "size_out_of_range",
+                    split,
+                    relative_image,
+                    relative_label,
                     f"line {line_number}: size=({width:g}, {height:g})",
                 )
             )
@@ -205,22 +226,39 @@ def parse_yolo_label(
         if key in seen:
             issues.append(
                 AuditIssue(
-                    "warning", "duplicate_box", split, relative_image, relative_label,
+                    "warning",
+                    "duplicate_box",
+                    split,
+                    relative_image,
+                    relative_label,
                     f"line {line_number}: exact duplicate annotation",
                 )
             )
         seen.add(key)
-        if center_x - width / 2 < 0 or center_x + width / 2 > 1 or center_y - height / 2 < 0 or center_y + height / 2 > 1:
+        if (
+            center_x - width / 2 < 0
+            or center_x + width / 2 > 1
+            or center_y - height / 2 < 0
+            or center_y + height / 2 > 1
+        ):
             issues.append(
                 AuditIssue(
-                    "warning", "box_crosses_boundary", split, relative_image, relative_label,
+                    "warning",
+                    "box_crosses_boundary",
+                    split,
+                    relative_image,
+                    relative_label,
                     f"line {line_number}: normalized box extends beyond the image",
                 )
             )
         if box.area_fraction < small_area_threshold:
             issues.append(
                 AuditIssue(
-                    "info", "extremely_small_box", split, relative_image, relative_label,
+                    "info",
+                    "extremely_small_box",
+                    split,
+                    relative_image,
+                    relative_label,
                     f"line {line_number}: area={box.area_fraction:.8f}",
                 )
             )
@@ -239,29 +277,39 @@ def discover_records(
 ) -> tuple[list[ImageRecord], list[AuditIssue]]:
     records: list[ImageRecord] = []
     issues: list[AuditIssue] = []
-    split_names = [name for name in ("train", "valid", "val", "test") if (source_root / name).is_dir()]
+    split_names = [
+        name for name in ("train", "valid", "val", "test") if (source_root / name).is_dir()
+    ]
     if not split_names:
         raise ValueError(f"No train/valid/val/test split directories found in {source_root}")
 
     for split in split_names:
         image_root = source_root / split / "images"
         label_root = source_root / split / "labels"
-        images = {
-            path.stem: path
-            for path in sorted(image_root.iterdir())
-            if path.is_file() and path.suffix.casefold() in IMAGE_SUFFIXES
-        } if image_root.is_dir() else {}
-        labels = {
-            path.stem: path
-            for path in sorted(label_root.glob("*.txt"))
-            if path.is_file()
-        } if label_root.is_dir() else {}
+        images = (
+            {
+                path.stem: path
+                for path in sorted(image_root.iterdir())
+                if path.is_file() and path.suffix.casefold() in IMAGE_SUFFIXES
+            }
+            if image_root.is_dir()
+            else {}
+        )
+        labels = (
+            {path.stem: path for path in sorted(label_root.glob("*.txt")) if path.is_file()}
+            if label_root.is_dir()
+            else {}
+        )
 
         for stem in sorted(labels.keys() - images.keys()):
             label_path = labels[stem]
             issues.append(
                 AuditIssue(
-                    "error", "orphan_label", split, "", str(label_path.relative_to(source_root)),
+                    "error",
+                    "orphan_label",
+                    split,
+                    "",
+                    str(label_path.relative_to(source_root)),
                     "label has no matching image",
                 )
             )
@@ -280,7 +328,11 @@ def discover_records(
             if label_path is None:
                 issues.append(
                     AuditIssue(
-                        "error", "missing_label", split, relative_image, "",
+                        "error",
+                        "missing_label",
+                        split,
+                        relative_image,
+                        "",
                         "image has no matching label",
                     )
                 )
@@ -398,7 +450,9 @@ def cross_split(group: list[ImageRecord]) -> bool:
     return len({record.split for record in group}) > 1
 
 
-def class_statistics(records: list[ImageRecord], class_names: list[str], small_area: float) -> list[dict]:
+def class_statistics(
+    records: list[ImageRecord], class_names: list[str], small_area: float
+) -> list[dict]:
     box_areas: dict[int, list[float]] = defaultdict(list)
     images_with_class: Counter[int] = Counter()
     for record in records:
@@ -452,12 +506,17 @@ def write_cluster_csv(path: Path, cluster_type: str, clusters: list[list[ImageRe
     )
 
 
-def annotate_thumbnail(record: ImageRecord, class_names: list[str], size: tuple[int, int]) -> Image.Image:
+def annotate_thumbnail(
+    record: ImageRecord, class_names: list[str], size: tuple[int, int]
+) -> Image.Image:
     with Image.open(record.image_path) as source:
         source = ImageOps.exif_transpose(source).convert("RGB")
         original_width, original_height = source.size
         scale = min(size[0] / original_width, size[1] / original_height)
-        resized_size = (max(1, round(original_width * scale)), max(1, round(original_height * scale)))
+        resized_size = (
+            max(1, round(original_width * scale)),
+            max(1, round(original_height * scale)),
+        )
         source = source.resize(resized_size, Image.Resampling.LANCZOS)
     canvas = Image.new("RGB", size, "#111827")
     offset_x = (size[0] - source.width) // 2
@@ -536,7 +595,11 @@ def generate_contact_sheets(
             record for record in readable if any(box.class_id == class_id for box in record.boxes)
         ]
         selection = randomizer.sample(candidates, min(class_samples, len(candidates)))
-        safe_name = "".join(character if character.isalnum() else "_" for character in requested_name).strip("_").lower()
+        safe_name = (
+            "".join(character if character.isalnum() else "_" for character in requested_name)
+            .strip("_")
+            .lower()
+        )
         page_counts[requested_name] = render_contact_pages(
             selection, class_names, output_root / "classes" / safe_name, safe_name
         )
@@ -589,19 +652,19 @@ def write_report(result: AuditResult) -> None:
             f"{row['images_with_class']:,} | {row['small_box_count']:,} | "
             f"{row['median_area_fraction']:.6f} |"
         )
-    issue_lines = [
-        f"- `{code}`: {count:,}" for code, count in summary["issue_counts"].items()
-    ] or ["- No annotation or image-integrity issues detected."]
+    issue_lines = [f"- `{code}`: {count:,}" for code, count in summary["issue_counts"].items()] or [
+        "- No annotation or image-integrity issues detected."
+    ]
     report = f"""# Dataset Audit: {result.source_id}
 
 ## Inventory
 
-- Images: {summary['image_count']:,}
-- Readable images: {summary['readable_image_count']:,}
-- Matching labels: {summary['label_count']:,}
-- Bounding boxes: {summary['box_count']:,}
-- Images with zero parsed objects: {summary['images_with_zero_objects']:,}
-- Split images: {json.dumps(summary['split_image_counts'], sort_keys=True)}
+- Images: {summary["image_count"]:,}
+- Readable images: {summary["readable_image_count"]:,}
+- Matching labels: {summary["label_count"]:,}
+- Bounding boxes: {summary["box_count"]:,}
+- Images with zero parsed objects: {summary["images_with_zero_objects"]:,}
+- Split images: {json.dumps(summary["split_image_counts"], sort_keys=True)}
 
 ## Class distribution
 
@@ -611,16 +674,17 @@ def write_report(result: AuditResult) -> None:
 
 {chr(10).join(issue_lines)}
 
-Severity totals: {json.dumps(summary['severity_counts'], sort_keys=True)}
+Severity totals: {json.dumps(summary["severity_counts"], sort_keys=True)}
 
 ## Duplicate and leakage signals
 
-- Exact duplicate clusters: {summary['exact_duplicate_clusters']:,}
-- Exact clusters crossing splits: {summary['exact_cross_split_clusters']:,}
-- Perceptual near-duplicate clusters: {summary['near_duplicate_clusters']:,}
-- Near-duplicate clusters crossing splits: {summary['near_cross_split_clusters']:,}
-- Repeated source-filename clusters: {summary['same_source_stem_clusters']:,}
-- Repeated source-filename clusters crossing splits: {summary['same_source_stem_cross_split_clusters']:,}
+- Exact duplicate clusters: {summary["exact_duplicate_clusters"]:,}
+- Exact clusters crossing splits: {summary["exact_cross_split_clusters"]:,}
+- Perceptual near-duplicate clusters: {summary["near_duplicate_clusters"]:,}
+- Near-duplicate clusters crossing splits: {summary["near_cross_split_clusters"]:,}
+- Repeated source-filename clusters: {summary["same_source_stem_clusters"]:,}
+- Repeated source-filename clusters crossing splits:
+  {summary["same_source_stem_cross_split_clusters"]:,}
 
 Any cross-split cluster is a leakage warning and must be resolved before using the public
 split for model selection or final evaluation. Perceptual clusters are review candidates,
@@ -665,8 +729,13 @@ def audit_dataset(
     write_csv(
         output_root / "class_distribution.csv",
         [
-            "class_id", "class_name", "box_count", "images_with_class",
-            "small_box_count", "mean_area_fraction", "median_area_fraction",
+            "class_id",
+            "class_name",
+            "box_count",
+            "images_with_class",
+            "small_box_count",
+            "mean_area_fraction",
+            "median_area_fraction",
         ],
         class_rows,
     )
@@ -698,8 +767,16 @@ def audit_dataset(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     result = AuditResult(
-        source_id, source_root, output_root, class_names, records, issues,
-        exact, near, sequences, summary,
+        source_id,
+        source_root,
+        output_root,
+        class_names,
+        records,
+        issues,
+        exact,
+        near,
+        sequences,
+        summary,
     )
     write_report(result)
     return result
