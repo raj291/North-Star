@@ -142,6 +142,25 @@ Build and package the full two-class source-only baseline dataset:
 For CUDA training through a Colab runtime connected to VS Code, follow the
 [Colab/VS Code training guide](docs/training/colab_vscode.md).
 
+Run the trained `best.pt` checkpoint on genuinely unseen construction-site video:
+
+```bash
+.venv/bin/construction-safety inference video /path/to/unseen_construction_video.mp4
+```
+
+The command preserves the source resolution and frame rate, saves an annotated MP4, streams
+per-frame detections to JSONL, and records a performance summary. See the
+[recorded-video inference guide](docs/inference/video.md).
+
+Run live person–hardhat observation from the default webcam:
+
+```bash
+.venv/bin/construction-safety inference webcam
+```
+
+Press `Q` or `Esc` to exit. “Helmet not detected” is a frame-level observation, not a
+confirmed violation. See the [webcam guide](docs/inference/webcam.md).
+
 The audit command:
 
 - verifies every image/label pair and image file;
@@ -204,7 +223,7 @@ North-Star/
 .venv/bin/pytest
 ```
 
-Current result: **15 tests passing**.
+Current result: **21 tests passing**.
 
 ## Safety and privacy boundaries
 
