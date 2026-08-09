@@ -10,8 +10,8 @@ predictions into persistent, reviewable safety events.
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.7.1-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Ultralytics](https://img.shields.io/badge/Ultralytics-8.3.174-111F68?logo=yolo&logoColor=white)](https://docs.ultralytics.com/)
-[![Tests](https://img.shields.io/badge/tests-39%20passing-2ea44f)](#verification)
-[![Phase](https://img.shields.io/badge/phase-ByteTrack-8b5cf6)](#project-status)
+[![Tests](https://img.shields.io/badge/tests-48%20passing-2ea44f)](#verification)
+[![Phase](https://img.shields.io/badge/phase-local%20milestone%20complete-16a34a)](#project-status)
 
 </div>
 
@@ -59,21 +59,22 @@ flowchart LR
     P2 --> P3["3 · Normalize + split ✓"]
     P3 --> P4["4 · Baseline training ✓"]
     P4 --> P5["5 · Video inference ✓"]
-    P5 --> P6["6 · ByteTrack implemented; validation active"]
-    P6 --> P7["7 · Temporal observation prototype"]
-    P7 --> P8["8 · Backend"]
+    P5 --> P6["6 · ByteTrack ✓"]
+    P6 --> P7["7 · Hardhat event lifecycle ✓"]
+    P7 --> P8["8 · Local backend + stream ✓"]
 
     style P1 fill:#14532d,color:#fff,stroke:#4ade80
     style P2 fill:#14532d,color:#fff,stroke:#4ade80
     style P3 fill:#14532d,color:#fff,stroke:#4ade80
     style P4 fill:#14532d,color:#fff,stroke:#4ade80
     style P5 fill:#14532d,color:#fff,stroke:#4ade80
-    style P6 fill:#4c1d95,color:#fff,stroke:#a78bfa
-    style P7 fill:#78350f,color:#fff,stroke:#fbbf24
+    style P6 fill:#14532d,color:#fff,stroke:#4ade80
+    style P7 fill:#14532d,color:#fff,stroke:#4ade80
+    style P8 fill:#14532d,color:#fff,stroke:#4ade80
 ```
 
-Current milestone: convert validated anonymous person tracks and multi-frame helmet
-observations into a local event lifecycle. Experiment 2 reached **0.922 locked-test mAP50** and
+Current milestone: validate the completed local vision-and-event system on representative
+site footage before production deployment. Experiment 2 reached **0.922 locked-test mAP50** and
 **0.957 headwear-challenge mAP50**. ByteTrack now assigns session-local person IDs while a
 three-second rolling history prevents a single missed detection from becoming a probable
 missing-hardhat observation.
@@ -87,16 +88,19 @@ missing-hardhat observation.
 | Experiment 2 head-state model | Complete and selected | Locked-test mAP50 `0.922`; headwear-challenge mAP50 `0.957` |
 | Recorded-video and frame-level webcam inference | Complete | Annotated outputs plus live person–hardhat association |
 | ByteTrack person tracking | Functionally complete | Controlled sequence plus two-person crossing, movement, camera-motion, loss, and re-entry tests passed |
-| Temporal helmet observations | Prototype implemented | Three-second window, confidence uncertainty band, unknown visibility, and 80% missing rule |
-| Persistent event lifecycle and evidence | Next | Tracking acceptance gate passed; implement resolution, deduplication, and evidence selection |
-| API, database, streaming, and dashboard | Not started | Begins only after local event logic passes |
+| Temporal helmet observations | Complete | Three-second window, confidence uncertainty band, unknown visibility, and 80% missing rule |
+| Missing-hardhat event lifecycle and evidence | Complete | Candidate, confirmation, deduplication, resolution, best-frame evidence, and JSON metadata |
+| Local API, database, and event streaming | Complete | FastAPI, SQLite WAL persistence, review endpoints, durable replay, and WebSockets |
+| Production infrastructure and dashboard | Deferred | PostgreSQL/Redis adapters, authentication, deployment, and reviewer UI require a pilot environment |
 
 ByteTrack Phase 6 is functionally complete. A two-person live test covered movement,
 crossing paths, camera movement, loss from view, and re-entry. IDs remained stable while a
 person stayed detectable; re-entry after track loss correctly started a new anonymous ID.
 This is whole-person motion tracking, not face recognition. Formal MOT scoring remains
-available for future tracker tuning but is not a gate for Phase 7. The temporal layer only
-shows `POSSIBLE MISSING HARDHAT`; it does not yet persist, deduplicate, resolve, or alert.
+available for future tracker tuning. Steps 7 and 8 now turn temporally confirmed observations
+into deduplicated review events, resolve them after restored compliance or track loss, retain
+the best evidence, and expose durable query/review/stream interfaces. Events remain human-review
+decision support; the backend does not send automatic disciplinary alerts.
 
 ### PPE Detection v3 audit
 
@@ -121,7 +125,7 @@ by the pinned PyTorch and Ultralytics stack.
 ```bash
 /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -e '.[dev,vision]'
+.venv/bin/python -m pip install -e '.[dev,vision,backend]'
 ```
 
 Check locally available sources and validate their provenance manifests:
@@ -177,16 +181,28 @@ The command preserves the source resolution and frame rate, saves an annotated M
 per-frame detections to JSONL, and records a performance summary. See the
 [recorded-video inference guide](docs/inference/video.md).
 
-Run live ByteTrack person–hardhat observation from the default webcam:
+Run the complete live pipeline with durable events and evidence:
 
 ```bash
-.venv/bin/construction-safety inference webcam
+.venv/bin/construction-safety inference webcam \
+  --device mps \
+  --persist-events \
+  --camera-session macbook_demo
 ```
 
 Press `Q` or `Esc` to exit. IDs are temporary within one camera session and are never worker
-identities. The command maintains a bounded three-second observation history but does not
-create compliance alerts. See the [webcam guide](docs/inference/webcam.md) and
-[ByteTrack design](docs/tracking/bytetrack.md).
+identities. The command maintains a bounded three-second observation history and writes
+review events to `outputs/events/events.db`. See the [webcam guide](docs/inference/webcam.md),
+[event/backend guide](docs/events/backend.md), and [ByteTrack design](docs/tracking/bytetrack.md).
+
+Serve the local review API and interactive OpenAPI documentation:
+
+```bash
+.venv/bin/construction-safety backend serve
+```
+
+Open `http://127.0.0.1:8000/docs`. Durable event replay is available at
+`/stream/events`, with live updates at `/ws/events`.
 
 Generate tracked-video validation artifacts manually:
 
@@ -290,7 +306,7 @@ North-Star/
 .venv/bin/pytest
 ```
 
-Current result: **39 tests passing**.
+Current result: **48 tests passing**.
 
 ## Safety and privacy boundaries
 

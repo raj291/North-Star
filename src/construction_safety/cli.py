@@ -211,6 +211,16 @@ def command_inference_webcam(args: argparse.Namespace) -> int:
     )
     default_tracker = root / "config" / "tracking" / "bytetrack_person.yaml"
     local_person_model = root / "yolo11n.pt"
+    event_database = (
+        (args.event_database or root / "outputs" / "events" / "events.db").resolve()
+        if args.persist_events
+        else None
+    )
+    evidence_dir = (
+        (args.events_dir or root / "outputs" / "events" / "evidence").resolve()
+        if args.persist_events
+        else None
+    )
     config = LiveHelmetConfig(
         ppe_model=args.ppe_model.resolve() if args.ppe_model else default_ppe_model,
         person_model=(
@@ -236,6 +246,9 @@ def command_inference_webcam(args: argparse.Namespace) -> int:
         track_retention_seconds=args.track_retention_seconds,
         mirror=not args.no_mirror,
         show_head_regions=args.show_head_regions,
+        camera_session=args.camera_session,
+        event_database=event_database,
+        evidence_dir=evidence_dir,
         max_frames=args.max_frames,
     )
     try:
@@ -248,6 +261,23 @@ def command_inference_webcam(args: argparse.Namespace) -> int:
     print(f"Average throughput: {result.average_fps:.1f} FPS")
     print(f"Unique anonymous tracks: {result.unique_tracks:,}")
     print(f"Possible-missing observations: {result.possible_missing_observations:,}")
+    print(f"Confirmed events: {result.confirmed_events:,}")
+    print(f"Resolved events: {result.resolved_events:,}")
+    if event_database:
+        print(f"Event database: {event_database}")
+    return 0
+
+
+def command_backend_serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from construction_safety.api import create_app
+    except (ImportError, RuntimeError) as exc:
+        print(f"Backend startup failed: {exc}", file=sys.stderr)
+        return 2
+    app = create_app(args.database.resolve())
+    uvicorn.run(app, host=args.host, port=args.port)
     return 0
 
 
@@ -459,8 +489,20 @@ def build_parser() -> argparse.ArgumentParser:
     webcam.add_argument("--track-retention-seconds", type=float, default=3.0)
     webcam.add_argument("--show-head-regions", action="store_true")
     webcam.add_argument("--no-mirror", action="store_true")
+    webcam.add_argument("--persist-events", action="store_true")
+    webcam.add_argument("--camera-session", default="webcam_0")
+    webcam.add_argument("--event-database", type=Path)
+    webcam.add_argument("--events-dir", type=Path)
     webcam.add_argument("--max-frames", type=int, help=argparse.SUPPRESS)
     webcam.set_defaults(handler=command_inference_webcam)
+
+    backend = commands.add_parser("backend", help="serve persisted safety events")
+    backend_commands = backend.add_subparsers(dest="backend_command")
+    serve = backend_commands.add_parser("serve", help="start the event review API")
+    serve.add_argument("--database", type=Path, default=Path("outputs/events/events.db"))
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.set_defaults(handler=command_backend_serve)
     return parser
 
 

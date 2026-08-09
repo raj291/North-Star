@@ -13,6 +13,8 @@ from construction_safety.association import (
     HelmetAssociation,
     associate_hardhats,
 )
+from construction_safety.events import EventLifecycle, EventState, SQLiteEventStore
+from construction_safety.evidence import EvidenceManager, EvidenceObservation
 from construction_safety.inference import detections_from_result, resolve_device
 from construction_safety.temporal import (
     TemporalHelmetEvaluator,
@@ -42,6 +44,9 @@ class LiveHelmetConfig:
     track_retention_seconds: float = 3.0
     mirror: bool = True
     show_head_regions: bool = False
+    camera_session: str = "webcam_0"
+    event_database: Path | None = None
+    evidence_dir: Path | None = None
     max_frames: int | None = None
 
     def __post_init__(self) -> None:
@@ -61,6 +66,10 @@ class LiveHelmetConfig:
             raise ValueError("head_fraction must be between 0.1 and 0.6")
         if self.max_frames is not None and self.max_frames <= 0:
             raise ValueError("max_frames must be positive when provided")
+        if not self.camera_session.strip():
+            raise ValueError("camera_session must not be empty")
+        if self.evidence_dir is not None and self.event_database is None:
+            raise ValueError("event_database is required when evidence_dir is configured")
 
 
 @dataclass(frozen=True)
@@ -70,6 +79,8 @@ class LiveHelmetResult:
     average_fps: float
     unique_tracks: int
     possible_missing_observations: int
+    confirmed_events: int = 0
+    resolved_events: int = 0
 
 
 @dataclass(frozen=True)
@@ -211,11 +222,20 @@ def run_live_helmet_detection(
         missing_ratio_threshold=config.temporal_missing_ratio,
         track_retention_seconds=config.track_retention_seconds,
     )
+    event_store = SQLiteEventStore(config.event_database) if config.event_database else None
+    event_lifecycle = EventLifecycle(config.camera_session) if event_store else None
+    evidence_manager = (
+        EvidenceManager(config.evidence_dir, event_store)
+        if config.evidence_dir is not None and event_store is not None
+        else None
+    )
     frames = 0
     processing_seconds = 0.0
     smoothed_fps = 0.0
     seen_track_ids: set[int] = set()
     possible_missing_observations = 0
+    confirmed_events = 0
+    resolved_events = 0
     window_name = "Construction Safety - ByteTrack Helmet Observation"
     unreadable_since: float | None = None
 
@@ -237,6 +257,7 @@ def run_live_helmet_detection(
             unreadable_since = None
             if config.mirror:
                 frame = cv2_module.flip(frame, 1)
+            original_frame = frame.copy() if evidence_manager else None
 
             frame_started = time.perf_counter()
             person_predictions = person_model.track(
@@ -286,7 +307,24 @@ def run_live_helmet_detection(
                 )
                 for tracked_person, association in zip(tracked_people, associations, strict=True)
             ]
-            temporal_evaluator.prune(timestamp_seconds)
+            if event_lifecycle is not None and event_store is not None:
+                for observation in observations:
+                    changes = event_lifecycle.observe(
+                        track_id=observation.tracked_person.track_id,
+                        helmet_state=observation.association.state,
+                        temporal=observation.temporal,
+                        timestamp_seconds=timestamp_seconds,
+                    )
+                    for change in changes:
+                        event_store.save_change(change)
+                        confirmed_events += change.transition == "event_confirmed"
+                        resolved_events += change.transition == "event_resolved"
+
+            lost_tracks = temporal_evaluator.prune(timestamp_seconds)
+            if event_lifecycle is not None and event_store is not None:
+                for change in event_lifecycle.resolve_lost_tracks(lost_tracks, timestamp_seconds):
+                    event_store.save_change(change)
+                    resolved_events += 1
             seen_track_ids.update(item.tracked_person.track_id for item in observations)
             possible_missing_observations += sum(
                 item.temporal.status is TemporalHelmetStatus.POSSIBLE_MISSING_HARDHAT
@@ -299,6 +337,24 @@ def run_live_helmet_detection(
                 cv2_module,
                 show_head_regions=config.show_head_regions,
             )
+            if evidence_manager is not None and event_lifecycle is not None:
+                for observation in observations:
+                    ratio = observation.temporal.missing_ratio
+                    if ratio is None:
+                        continue
+                    evidence_manager.consider(
+                        event_lifecycle,
+                        EvidenceObservation(
+                            track_id=observation.tracked_person.track_id,
+                            person_box=observation.tracked_person.detection.box,
+                            person_confidence=observation.tracked_person.detection.confidence,
+                            absence_ratio=ratio,
+                        ),
+                        original_frame=original_frame,
+                        annotated_frame=frame,
+                        timestamp_seconds=timestamp_seconds,
+                        cv2_module=cv2_module,
+                    )
 
             frame_seconds = time.perf_counter() - frame_started
             processing_seconds += frame_seconds
@@ -313,9 +369,20 @@ def run_live_helmet_detection(
                 for item in observations
             )
             pending = len(observations) - detected - possible_missing
+            active_events = (
+                sum(
+                    event_lifecycle.event_for_track(item.tracked_person.track_id) is not None
+                    and event_lifecycle.event_for_track(item.tracked_person.track_id).state
+                    is EventState.ACTIVE
+                    for item in observations
+                )
+                if event_lifecycle is not None
+                else 0
+            )
             status = (
                 f"FPS {smoothed_fps:.1f} | tracks {len(observations)} | helmet {detected} | "
-                f"possible missing {possible_missing} | pending/unknown {pending}"
+                f"possible missing {possible_missing} | events {active_events} | "
+                f"pending/unknown {pending}"
             )
             cv2_module.putText(
                 frame,
@@ -343,6 +410,10 @@ def run_live_helmet_detection(
             if key in (ord("q"), 27):
                 break
     finally:
+        if event_lifecycle is not None and event_store is not None:
+            for change in event_lifecycle.finish(time.monotonic()):
+                event_store.save_change(change)
+                resolved_events += 1
         capture.release()
         cv2_module.destroyAllWindows()
 
@@ -354,4 +425,6 @@ def run_live_helmet_detection(
         average_fps=average_fps,
         unique_tracks=len(seen_track_ids),
         possible_missing_observations=possible_missing_observations,
+        confirmed_events=confirmed_events,
+        resolved_events=resolved_events,
     )

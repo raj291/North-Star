@@ -35,6 +35,21 @@ The production-oriented defaults are:
   --show-head-regions
 ```
 
+Enable the Step 7 event lifecycle and evidence output:
+
+```bash
+.venv/bin/construction-safety inference webcam \
+  --device mps \
+  --persist-events \
+  --camera-session macbook_demo \
+  --show-head-regions
+```
+
+Confirmed events are deduplicated by camera session, anonymous track ID, and violation type.
+They resolve after sustained helmet detection, track loss, or session shutdown. SQLite data
+is written to `outputs/events/events.db`; the selected original, annotated, and metadata
+evidence files are written below `outputs/events/evidence/<event_id>/`.
+
 The low person threshold is intentional: ByteTrack uses lower-confidence detections to keep
 an existing track alive. The custom settings are stored in
 `config/tracking/bytetrack_person.yaml`.
@@ -60,8 +75,9 @@ Unknown observations are excluded from the temporal missing ratio.
 - **HELMET UNKNOWN**: the valid observations are mixed or visibility is insufficient.
 
 Lost frames do not count as missing-hardhat observations. Track history is retained briefly
-for occlusion and then removed. The command does not yet persist an event, select evidence,
-or send an alert; those require tracking challenge validation and the later event lifecycle.
+for occlusion and then removed. With `--persist-events`, one-frame misses remain candidates,
+confirmed events are stored once, compliance or track loss resolves them, and the best
+available evidence frame is retained. No automatic disciplinary alert is sent.
 
 Use `--device cpu` if MPS causes a compatibility problem. Lowering `--image-size` can improve
 speed but may reduce detection of small or distant people and hardhats.

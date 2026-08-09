@@ -1,6 +1,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+from construction_safety.events import SQLiteEventStore
 from construction_safety.live import LiveHelmetConfig, run_live_helmet_detection
 
 
@@ -171,3 +172,32 @@ def test_live_pipeline_allows_camera_warmup_frame(tmp_path: Path) -> None:
 
     assert result.frames == 1
     assert camera.capture.read_attempts == 2
+
+
+def test_live_pipeline_persists_and_resolves_candidate_on_shutdown(tmp_path: Path) -> None:
+    checkpoint = tmp_path / "best.pt"
+    checkpoint.touch()
+    database = tmp_path / "events.db"
+    person_model = FakeModel("person")
+    ppe_model = FakeModel("hardhat")
+
+    def model_factory(identifier: str) -> FakeModel:
+        return person_model if identifier == "person.pt" else ppe_model
+
+    result = run_live_helmet_detection(
+        LiveHelmetConfig(
+            ppe_model=checkpoint,
+            person_model="person.pt",
+            device="cpu",
+            event_database=database,
+            max_frames=1,
+        ),
+        model_factory=model_factory,
+        cv2_module=FakeCV2(),
+    )
+
+    assert result.confirmed_events == 0
+    assert result.resolved_events == 1
+    events = SQLiteEventStore(database).list_events()
+    assert events[0]["state"] == "resolved"
+    assert events[0]["resolution_reason"] == "session_ended"
