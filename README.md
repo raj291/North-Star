@@ -171,6 +171,24 @@ Build the Experiment 2 replay dataset for hardhat versus unprotected-head fine-t
 The dataset retains the original locked test set and adds a separate headwear challenge
 split. See the [Experiment 2 design](docs/experiments/exp002_head_state_finetune.md).
 
+### Experiment 2 results
+
+Experiment 2 fine-tuned the Experiment 1 checkpoint for 25 epochs on a Colab Tesla T4.
+Its locked-test mAP50 was `0.922`, and its separate headwear-challenge mAP50 was `0.957`.
+A controlled A/B evaluation then ran both checkpoints on all 380 headwear-challenge images:
+
+| Model and confidence | Hardhat precision | Hardhat recall | False-hardhat images |
+| --- | ---: | ---: | ---: |
+| Experiment 1 at 0.50 | 0.667 | 0.216 | 4 / 171 |
+| Experiment 2 at 0.50 | 0.934 | 0.877 | 5 / 171 |
+| Experiment 2 at 0.70 | 0.960 | 0.750 | 2 / 171 |
+
+Experiment 2 is the selected checkpoint because it substantially improves usable hardhat
+recognition. Live observation currently defaults to confidence `0.50`. For the upcoming
+tracking stage, confidence at or above `0.70` is the candidate positive decision boundary;
+the `0.50–0.70` range should remain uncertain until temporal logic is implemented. This
+does not yet constitute a compliance alert or replace human review.
+
 The audit command:
 
 - verifies every image/label pair and image file;
