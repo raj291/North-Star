@@ -37,14 +37,47 @@ time to establish a track.
 
 ## Current verification
 
-- Tracking orchestration, confidence-band, and temporal behavior is covered by 35 passing
-  tests, including verification that live inference calls ByteTrack with persistence.
+- Tracking orchestration, confidence-band, temporal behavior, camera warm-up, and MOT
+  evaluation are covered by 39 passing tests, including verification that live inference calls ByteTrack
+  with persistence.
 - A 20-frame controlled MPS sequence using a translated construction image established two
   person tracks by frame 3 and preserved both IDs through all remaining tracked frames.
-- The local camera device opened during the bounded smoke run but returned no readable
-  frames, so a manual webcam rerun remains required when macOS camera access is available.
+- A basic two-person macOS webcam test preserved anonymous IDs while each person remained
+  visible. Leaving and re-entering created a new ID, which is expected because ByteTrack
+  performs no biometric re-identification.
 - Crossing, crowd, occlusion, and camera-motion challenge clips are still required before
   the tracker settings can be accepted.
+
+## Manual validation script
+
+Run ByteTrack on a recorded challenge clip:
+
+```bash
+.venv/bin/python scripts/validate_bytetrack_video.py /path/to/challenge.mp4 \
+  --output-dir outputs/tracking/challenge \
+  --device mps \
+  --display
+```
+
+The output directory contains:
+
+- an annotated MP4 with anonymous track IDs;
+- JSONL records with frame, timestamp, ID, confidence, and person box;
+- MOTChallenge-format predictions;
+- a reproducibility and performance summary.
+
+After annotating the clip with stable person IDs in CVAT and exporting MOT format, run:
+
+```bash
+.venv/bin/python scripts/validate_bytetrack_video.py /path/to/challenge.mp4 \
+  --output-dir outputs/tracking/challenge_scored \
+  --ground-truth-mot /path/to/gt.txt \
+  --device mps
+```
+
+The additional validation report includes box-level tracking precision and recall, MOTA,
+ID switches, fragmentation, mostly-tracked ratio, and track-establishment frames. Use the
+exported prediction file with TrackEval when HOTA and IDF1 are required.
 
 ## Safety boundaries
 

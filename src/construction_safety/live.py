@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -199,7 +200,10 @@ def run_live_helmet_detection(
     hardhat_class_id = next(
         class_id for class_id, name in ppe_model.names.items() if name == "hardhat"
     )
-    capture = cv2_module.VideoCapture(config.camera_index)
+    if sys.platform == "darwin" and hasattr(cv2_module, "CAP_AVFOUNDATION"):
+        capture = cv2_module.VideoCapture(config.camera_index, cv2_module.CAP_AVFOUNDATION)
+    else:
+        capture = cv2_module.VideoCapture(config.camera_index)
     temporal_evaluator = TemporalHelmetEvaluator(
         window_seconds=config.temporal_window_seconds,
         minimum_track_age_seconds=config.temporal_minimum_track_age_seconds,
@@ -213,6 +217,7 @@ def run_live_helmet_detection(
     seen_track_ids: set[int] = set()
     possible_missing_observations = 0
     window_name = "Construction Safety - ByteTrack Helmet Observation"
+    unreadable_since: float | None = None
 
     try:
         if not capture.isOpened():
@@ -221,7 +226,15 @@ def run_live_helmet_detection(
         while config.max_frames is None or frames < config.max_frames:
             success, frame = capture.read()
             if not success or frame is None:
-                raise RuntimeError("camera stopped returning readable frames")
+                unreadable_since = unreadable_since or time.monotonic()
+                if time.monotonic() - unreadable_since >= 5.0:
+                    raise RuntimeError(
+                        f"camera {config.camera_index} returned no readable frames for 5 seconds; "
+                        "close other camera apps, check macOS Camera permission, or try --camera 1"
+                    )
+                time.sleep(0.05)
+                continue
+            unreadable_since = None
             if config.mirror:
                 frame = cv2_module.flip(frame, 1)
 
