@@ -103,7 +103,10 @@ def associate_hardhats(
     frame_height: int,
     min_person_height: float = 80.0,
     head_fraction: float = 0.3,
+    confirmed_hardhat_confidence: float = 0.0,
 ) -> list[HelmetAssociation]:
+    if not 0.0 <= confirmed_hardhat_confidence <= 1.0:
+        raise ValueError("confirmed_hardhat_confidence must be between 0 and 1")
     head_regions = [
         expected_head_region(
             person.box,
@@ -137,7 +140,11 @@ def associate_hardhats(
                 HelmetAssociation(
                     person=person,
                     head_region=head_region,
-                    state=HelmetState.DETECTED,
+                    state=(
+                        HelmetState.DETECTED
+                        if hardhats[hardhat_index].confidence >= confirmed_hardhat_confidence
+                        else HelmetState.UNKNOWN
+                    ),
                     hardhat=hardhats[hardhat_index],
                     score=score,
                 )

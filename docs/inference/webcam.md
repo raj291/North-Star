@@ -1,14 +1,14 @@
-# Live Webcam Helmet Observation
+# Live ByteTrack Helmet Observation
 
-The live command combines two detectors:
+The live command combines three operations:
 
-- the COCO-pretrained YOLO11n checkpoint detects `person`; and
-- the trained Experiment 2 checkpoint detects `hardhat`.
+1. A COCO-pretrained YOLO11n model detects people and ByteTrack connects those detections
+   across frames with temporary anonymous IDs.
+2. Experiment 2 detects hardhats in each current frame.
+3. Spatial association and a bounded temporal history estimate each track's helmet state.
 
-It associates each hardhat with at most one person's expected head region. This is a
-single-frame observation tool, not a violation detector. An unmatched visible person is
-marked **HELMET NOT DETECTED**, which can also mean occlusion, blur, distance, or detector
-error. Small people and people whose head is outside the frame are marked **HELMET UNKNOWN**.
+ByteTrack does not identify a person. `ID 17` only means the seventeenth temporary track in
+the current camera session, and the number may change after a long occlusion or re-entry.
 
 ## Run
 
@@ -19,35 +19,49 @@ From the repository root:
 ```
 
 Press `Q` or `Esc` to close the window. macOS may ask for camera permission for the terminal
-or Codex application running the command. If camera `0` is not the intended camera, select
-another index:
+or Codex application. Select another camera with `--camera 1` when necessary.
 
-```bash
-.venv/bin/construction-safety inference webcam --camera 1
-```
-
-Useful tuning controls:
+The production-oriented defaults are:
 
 ```bash
 .venv/bin/construction-safety inference webcam \
-  --person-confidence 0.35 \
+  --person-confidence 0.10 \
   --hardhat-confidence 0.50 \
+  --confirmed-hardhat-confidence 0.70 \
+  --temporal-window-seconds 3 \
+  --temporal-minimum-track-age-seconds 3 \
+  --temporal-minimum-valid-observations 12 \
+  --temporal-missing-ratio 0.80 \
   --show-head-regions
 ```
 
-The default hardhat confidence is `0.50`. A deterministic 200-image held-out evaluation
-measured hardhat precision `0.914` and recall `0.884` at this threshold. Lower thresholds
-increase recall but also increase unmatched hardhat detections.
+The low person threshold is intentional: ByteTrack uses lower-confidence detections to keep
+an existing track alive. The custom settings are stored in
+`config/tracking/bytetrack_person.yaml`.
 
-Use `--device cpu` if the MPS backend causes a compatibility problem. Lowering
-`--image-size` can improve speed, but it may reduce detection of small or distant hardhats.
+## Helmet confidence and visibility
 
-## Interpretation
+- A spatially associated hardhat at confidence `0.70` or higher is a valid detected
+  observation.
+- An associated hardhat between `0.50` and `0.70` remains uncertain.
+- No associated hardhat is a missing observation only when the person's head region is
+  sufficiently visible and large.
+- A clipped, small, or ambiguous head remains unknown.
 
-- Green: a hardhat was detected and spatially associated with the person.
-- Orange/red: no hardhat was detected in the expected head region for this frame.
-- Gray: the head is clipped or the person is too small for a responsible conclusion.
-- Blue: a raw hardhat detection.
+Unknown observations are excluded from the temporal missing ratio.
 
-The command does not create alerts, identify people, track workers, or confirm noncompliance.
-Temporal confirmation must wait until ByteTrack and multi-frame safety rules are implemented.
+## Temporal interpretation
+
+- **ESTABLISHING**: the anonymous track is younger than three seconds or lacks enough valid
+  observations.
+- **HELMET DETECTED**: at most 20% of valid observations in the rolling window are missing.
+- **POSSIBLE MISSING HARDHAT**: at least 80% of valid observations across an established
+  track's rolling window are missing.
+- **HELMET UNKNOWN**: the valid observations are mixed or visibility is insufficient.
+
+Lost frames do not count as missing-hardhat observations. Track history is retained briefly
+for occlusion and then removed. The command does not yet persist an event, select evidence,
+or send an alert; those require tracking challenge validation and the later event lifecycle.
+
+Use `--device cpu` if MPS causes a compatibility problem. Lowering `--image-size` can improve
+speed but may reduce detection of small or distant people and hardhats.

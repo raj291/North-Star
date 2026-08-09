@@ -10,8 +10,8 @@ predictions into persistent, reviewable safety events.
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.7.1-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Ultralytics](https://img.shields.io/badge/Ultralytics-8.3.174-111F68?logo=yolo&logoColor=white)](https://docs.ultralytics.com/)
-[![Tests](https://img.shields.io/badge/tests-12%20passing-2ea44f)](#verification)
-[![Phase](https://img.shields.io/badge/phase-baseline%20training-f59e0b)](#project-status)
+[![Tests](https://img.shields.io/badge/tests-35%20passing-2ea44f)](#verification)
+[![Phase](https://img.shields.io/badge/phase-ByteTrack-8b5cf6)](#project-status)
 
 </div>
 
@@ -38,16 +38,18 @@ flowchart LR
     style G fill:#14532d,color:#fff,stroke:#4ade80
 ```
 
-The first detector deliberately uses only three output classes:
+The live pipeline combines a general person detector with the specialized PPE model:
 
-| ID | Class | Meaning |
-|---:|---|---|
-| 0 | `person` | A worker's visible body extent |
-| 1 | `hardhat` | The physical hardhat |
-| 2 | `safety_vest` | The visible vest garment |
+| Source | Class | Meaning |
+|---|---|---|
+| COCO person model | `person` | A worker's visible body extent |
+| Experiment 2 PPE model | `hardhat` | The physical hardhat |
+| Experiment 2 PPE model | `safety_vest` | The visible vest garment |
+| Experiment 2 PPE model | `unprotected_head` | A visible head without a hardhat |
 
-Missing PPE is inferred later through spatial association, visibility, and persistence.
-It is not represented as an object class.
+`unprotected_head` provides explicit negative headwear evidence, while worker-level safety
+state is still inferred through spatial association, visibility, and persistence. A model
+class alone never creates a violation event.
 
 ## Project status
 
@@ -56,22 +58,43 @@ flowchart LR
     P1["1 · Foundations ✓"] --> P2["2 · Dataset audit ✓"]
     P2 --> P3["3 · Normalize + split ✓"]
     P3 --> P4["4 · Baseline training ✓"]
-    P4 --> P5["5 · Video inference"]
-    P5 --> P6["6 · ByteTrack"]
-    P6 --> P7["7 · Temporal events"]
+    P4 --> P5["5 · Video inference ✓"]
+    P5 --> P6["6 · ByteTrack implemented; validation active"]
+    P6 --> P7["7 · Temporal observation prototype"]
     P7 --> P8["8 · Backend"]
 
     style P1 fill:#14532d,color:#fff,stroke:#4ade80
     style P2 fill:#14532d,color:#fff,stroke:#4ade80
     style P3 fill:#14532d,color:#fff,stroke:#4ade80
     style P4 fill:#14532d,color:#fff,stroke:#4ade80
-    style P5 fill:#78350f,color:#fff,stroke:#fbbf24
+    style P5 fill:#14532d,color:#fff,stroke:#4ade80
+    style P6 fill:#4c1d95,color:#fff,stroke:#a78bfa
+    style P7 fill:#78350f,color:#fff,stroke:#fbbf24
 ```
 
-Current milestone: evaluate the detector on genuinely unseen construction-site video. The
-first credible two-class YOLO11n baseline completed 50 epochs on a Tesla T4 and reached
-**0.934 mAP50 / 0.612 mAP50–95** on the leakage-safe held-out test split. See the complete
-[Experiment 1 report](docs/experiments/exp001_two_class_ppe_cuda.md).
+Current milestone: stabilize anonymous person tracks across difficult video and validate
+multi-frame helmet observations. Experiment 2 reached **0.922 locked-test mAP50** and
+**0.957 headwear-challenge mAP50**. ByteTrack now assigns session-local person IDs while a
+three-second rolling history prevents a single missed detection from becoming a probable
+missing-hardhat observation.
+
+### Execution status — 2026-08-09
+
+| Area | Status | Evidence or next gate |
+|---|---|---|
+| Repository, audits, normalization, and leakage-safe splits | Complete | Reproducible manifests, builders, and automated checks |
+| Experiment 1 baseline | Complete | Locked-test mAP50 `0.934` |
+| Experiment 2 head-state model | Complete and selected | Locked-test mAP50 `0.922`; headwear-challenge mAP50 `0.957` |
+| Recorded-video and frame-level webcam inference | Complete | Annotated outputs plus live person–hardhat association |
+| ByteTrack person tracking | Implemented; validation active | Stable IDs in a controlled 20-frame MPS sequence; challenge clips still required |
+| Temporal helmet observations | Prototype implemented | Three-second window, confidence uncertainty band, unknown visibility, and 80% missing rule |
+| Persistent event lifecycle and evidence | Not started | Requires tracking challenge acceptance first |
+| API, database, streaming, and dashboard | Not started | Begins only after local event logic passes |
+
+ByteTrack Phase 6 is therefore not marked complete yet. Remaining acceptance work includes
+crossing workers, partial occlusion, entry and exit, crowds, camera motion, ID-switch review,
+fragmentation measurement, and a successful manual webcam rerun. The temporal layer only
+shows `POSSIBLE MISSING HARDHAT`; it does not persist, deduplicate, resolve, or alert.
 
 ### PPE Detection v3 audit
 
@@ -152,14 +175,16 @@ The command preserves the source resolution and frame rate, saves an annotated M
 per-frame detections to JSONL, and records a performance summary. See the
 [recorded-video inference guide](docs/inference/video.md).
 
-Run live person–hardhat observation from the default webcam:
+Run live ByteTrack person–hardhat observation from the default webcam:
 
 ```bash
 .venv/bin/construction-safety inference webcam
 ```
 
-Press `Q` or `Esc` to exit. “Helmet not detected” is a frame-level observation, not a
-confirmed violation. See the [webcam guide](docs/inference/webcam.md).
+Press `Q` or `Esc` to exit. IDs are temporary within one camera session and are never worker
+identities. The command maintains a bounded three-second observation history but does not
+create compliance alerts. See the [webcam guide](docs/inference/webcam.md) and
+[ByteTrack design](docs/tracking/bytetrack.md).
 
 Build the Experiment 2 replay dataset for hardhat versus unprotected-head fine-tuning:
 
@@ -251,7 +276,7 @@ North-Star/
 .venv/bin/pytest
 ```
 
-Current result: **26 tests passing**.
+Current result: **35 tests passing**.
 
 ## Safety and privacy boundaries
 

@@ -207,8 +207,9 @@ def command_inference_video(args: argparse.Namespace) -> int:
 def command_inference_webcam(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     default_ppe_model = root.joinpath(
-        "runs", "detect", "exp001_two_class_ppe_cuda", "weights", "best.pt"
+        "runs", "detect", "exp002_head_state_finetune_cuda", "weights", "best.pt"
     )
+    default_tracker = root / "config" / "tracking" / "bytetrack_person.yaml"
     local_person_model = root / "yolo11n.pt"
     config = LiveHelmetConfig(
         ppe_model=args.ppe_model.resolve() if args.ppe_model else default_ppe_model,
@@ -224,8 +225,15 @@ def command_inference_webcam(args: argparse.Namespace) -> int:
         image_size=args.image_size,
         person_confidence=args.person_confidence,
         hardhat_confidence=args.hardhat_confidence,
+        confirmed_hardhat_confidence=args.confirmed_hardhat_confidence,
         min_person_height=args.min_person_height,
         head_fraction=args.head_fraction,
+        tracker=str(args.tracker.resolve()) if args.tracker else str(default_tracker),
+        temporal_window_seconds=args.temporal_window_seconds,
+        temporal_minimum_track_age_seconds=args.temporal_minimum_track_age_seconds,
+        temporal_minimum_valid_observations=args.temporal_minimum_valid_observations,
+        temporal_missing_ratio=args.temporal_missing_ratio,
+        track_retention_seconds=args.track_retention_seconds,
         mirror=not args.no_mirror,
         show_head_regions=args.show_head_regions,
         max_frames=args.max_frames,
@@ -238,6 +246,8 @@ def command_inference_webcam(args: argparse.Namespace) -> int:
     print(f"Frames processed: {result.frames:,}")
     print(f"Average processing: {result.average_processing_ms:.1f} ms")
     print(f"Average throughput: {result.average_fps:.1f} FPS")
+    print(f"Unique anonymous tracks: {result.unique_tracks:,}")
+    print(f"Possible-missing observations: {result.possible_missing_observations:,}")
     return 0
 
 
@@ -429,17 +439,24 @@ def build_parser() -> argparse.ArgumentParser:
     video.set_defaults(handler=command_inference_video)
 
     webcam = inference_commands.add_parser(
-        "webcam", help="observe live person and hardhat detections from a camera"
+        "webcam", help="track people and observe temporal hardhat state from a camera"
     )
     webcam.add_argument("--camera", type=int, default=0)
     webcam.add_argument("--ppe-model", type=Path)
     webcam.add_argument("--person-model", type=Path)
     webcam.add_argument("--device", default="auto", help="auto, cpu, mps, or CUDA device")
     webcam.add_argument("--image-size", type=int, default=640)
-    webcam.add_argument("--person-confidence", type=float, default=0.35)
+    webcam.add_argument("--person-confidence", type=float, default=0.10)
     webcam.add_argument("--hardhat-confidence", type=float, default=0.50)
+    webcam.add_argument("--confirmed-hardhat-confidence", type=float, default=0.70)
     webcam.add_argument("--min-person-height", type=float, default=80.0)
     webcam.add_argument("--head-fraction", type=float, default=0.3)
+    webcam.add_argument("--tracker", type=Path)
+    webcam.add_argument("--temporal-window-seconds", type=float, default=3.0)
+    webcam.add_argument("--temporal-minimum-track-age-seconds", type=float, default=3.0)
+    webcam.add_argument("--temporal-minimum-valid-observations", type=int, default=12)
+    webcam.add_argument("--temporal-missing-ratio", type=float, default=0.8)
+    webcam.add_argument("--track-retention-seconds", type=float, default=3.0)
     webcam.add_argument("--show-head-regions", action="store_true")
     webcam.add_argument("--no-mirror", action="store_true")
     webcam.add_argument("--max-frames", type=int, help=argparse.SUPPRESS)
