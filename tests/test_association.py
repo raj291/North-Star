@@ -49,3 +49,21 @@ def test_small_or_head_clipped_person_remains_unknown() -> None:
         HelmetState.UNKNOWN,
         HelmetState.UNKNOWN,
     ]
+
+
+def test_ambiguous_hardhat_confidence_remains_unknown() -> None:
+    person = detection((100, 100, 300, 500), "person")
+    hardhat = Detection(
+        box=Box(155, 80, 245, 145),
+        confidence=0.6,
+        class_name="hardhat",
+    )
+    association = associate_hardhats(
+        [person],
+        [hardhat],
+        frame_width=640,
+        frame_height=480,
+        confirmed_hardhat_confidence=0.7,
+    )[0]
+    assert association.state is HelmetState.UNKNOWN
+    assert association.hardhat is hardhat

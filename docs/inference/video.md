@@ -53,6 +53,7 @@ Review the full annotated video and record at least:
 - stretches where frame-to-frame detections flicker; and
 - average inference and end-to-end FPS from the summary file.
 
-The current model detects only `hardhat` and `safety_vest`, so it cannot count or track
-workers yet. Do not interpret a missing PPE detection as a violation. ByteTrack should begin
-only after this frame-level review is acceptable.
+This recorded-video command intentionally remains a detection-only baseline. The webcam
+command now contains the first ByteTrack and temporal-observation implementation, but a
+tracked recorded-video exporter and representative tracking challenge report remain Phase 6
+work. Do not interpret a missing PPE detection as a violation.

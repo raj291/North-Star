@@ -10,10 +10,15 @@ from construction_safety.association import (
     Box,
     Detection,
     HelmetAssociation,
-    HelmetState,
     associate_hardhats,
 )
 from construction_safety.inference import detections_from_result, resolve_device
+from construction_safety.temporal import (
+    TemporalHelmetEvaluator,
+    TemporalHelmetStatus,
+    TrackTemporalSummary,
+)
+from construction_safety.tracking import TrackedPerson, tracked_people_from_result
 
 
 @dataclass(frozen=True)
@@ -23,10 +28,17 @@ class LiveHelmetConfig:
     camera_index: int = 0
     device: str = "auto"
     image_size: int = 640
-    person_confidence: float = 0.35
+    person_confidence: float = 0.10
     hardhat_confidence: float = 0.50
+    confirmed_hardhat_confidence: float = 0.70
     min_person_height: float = 80.0
     head_fraction: float = 0.3
+    tracker: str = "bytetrack.yaml"
+    temporal_window_seconds: float = 3.0
+    temporal_minimum_track_age_seconds: float = 3.0
+    temporal_minimum_valid_observations: int = 12
+    temporal_missing_ratio: float = 0.8
+    track_retention_seconds: float = 3.0
     mirror: bool = True
     show_head_regions: bool = False
     max_frames: int | None = None
@@ -40,6 +52,8 @@ class LiveHelmetConfig:
             raise ValueError("person_confidence must be between 0 and 1")
         if not 0.0 <= self.hardhat_confidence <= 1.0:
             raise ValueError("hardhat_confidence must be between 0 and 1")
+        if not self.hardhat_confidence <= self.confirmed_hardhat_confidence <= 1.0:
+            raise ValueError("confirmed_hardhat_confidence must be at least hardhat_confidence")
         if self.min_person_height <= 0:
             raise ValueError("min_person_height must be positive")
         if not 0.1 <= self.head_fraction <= 0.6:
@@ -53,6 +67,15 @@ class LiveHelmetResult:
     frames: int
     average_processing_ms: float
     average_fps: float
+    unique_tracks: int
+    possible_missing_observations: int
+
+
+@dataclass(frozen=True)
+class TrackedHelmetObservation:
+    tracked_person: TrackedPerson
+    association: HelmetAssociation
+    temporal: TrackTemporalSummary
 
 
 def _model_detections(result: Any, class_name: str) -> list[Detection]:
@@ -102,25 +125,32 @@ def _draw_label(
 
 def _draw_associations(
     frame: Any,
-    associations: list[HelmetAssociation],
+    observations: list[TrackedHelmetObservation],
     hardhats: list[Detection],
     cv2_module: Any,
     *,
     show_head_regions: bool,
 ) -> None:
-    state_style = {
-        HelmetState.DETECTED: ((40, 180, 40), "HELMET DETECTED"),
-        HelmetState.NOT_DETECTED: ((0, 80, 255), "HELMET NOT DETECTED"),
-        HelmetState.UNKNOWN: ((130, 130, 130), "HELMET UNKNOWN"),
+    temporal_style = {
+        TemporalHelmetStatus.ESTABLISHING: ((180, 140, 40), "ESTABLISHING"),
+        TemporalHelmetStatus.HELMET_DETECTED: ((40, 180, 40), "HELMET DETECTED"),
+        TemporalHelmetStatus.POSSIBLE_MISSING_HARDHAT: (
+            (0, 80, 255),
+            "POSSIBLE MISSING HARDHAT",
+        ),
+        TemporalHelmetStatus.UNKNOWN_VISIBILITY: ((130, 130, 130), "HELMET UNKNOWN"),
     }
-    for association in associations:
-        color, label = state_style[association.state]
+    for observation in observations:
+        association = observation.association
+        color, label = temporal_style[observation.temporal.status]
         x1, y1, x2, y2 = _integer_box(association.person.box)
         cv2_module.rectangle(frame, (x1, y1), (x2, y2), color, thickness=2)
+        ratio = observation.temporal.missing_ratio
+        ratio_text = f" | missing {ratio:.0%}" if ratio is not None else ""
         _draw_label(
             frame,
             cv2_module,
-            f"{label}  person {association.person.confidence:.2f}",
+            f"ID {observation.tracked_person.track_id} | {label}{ratio_text}",
             (x1, max(y1, 24)),
             color,
         )
@@ -170,10 +200,19 @@ def run_live_helmet_detection(
         class_id for class_id, name in ppe_model.names.items() if name == "hardhat"
     )
     capture = cv2_module.VideoCapture(config.camera_index)
+    temporal_evaluator = TemporalHelmetEvaluator(
+        window_seconds=config.temporal_window_seconds,
+        minimum_track_age_seconds=config.temporal_minimum_track_age_seconds,
+        minimum_valid_observations=config.temporal_minimum_valid_observations,
+        missing_ratio_threshold=config.temporal_missing_ratio,
+        track_retention_seconds=config.track_retention_seconds,
+    )
     frames = 0
     processing_seconds = 0.0
     smoothed_fps = 0.0
-    window_name = "Construction Safety - Live Helmet Observation"
+    seen_track_ids: set[int] = set()
+    possible_missing_observations = 0
+    window_name = "Construction Safety - ByteTrack Helmet Observation"
 
     try:
         if not capture.isOpened():
@@ -187,8 +226,10 @@ def run_live_helmet_detection(
                 frame = cv2_module.flip(frame, 1)
 
             frame_started = time.perf_counter()
-            person_predictions = person_model.predict(
+            person_predictions = person_model.track(
                 source=frame,
+                persist=True,
+                tracker=config.tracker,
                 classes=[person_class_id],
                 imgsz=config.image_size,
                 conf=config.person_confidence,
@@ -206,7 +247,8 @@ def run_live_helmet_detection(
             if not person_predictions or not ppe_predictions:
                 raise RuntimeError("a model returned no result for the current frame")
 
-            persons = _model_detections(person_predictions[0], "person")
+            tracked_people = tracked_people_from_result(person_predictions[0])
+            persons = [tracked_person.detection for tracked_person in tracked_people]
             hardhats = _model_detections(ppe_predictions[0], "hardhat")
             height, width = frame.shape[:2]
             associations = associate_hardhats(
@@ -216,10 +258,30 @@ def run_live_helmet_detection(
                 frame_height=height,
                 min_person_height=config.min_person_height,
                 head_fraction=config.head_fraction,
+                confirmed_hardhat_confidence=config.confirmed_hardhat_confidence,
+            )
+            timestamp_seconds = time.monotonic()
+            observations = [
+                TrackedHelmetObservation(
+                    tracked_person=tracked_person,
+                    association=association,
+                    temporal=temporal_evaluator.update(
+                        tracked_person.track_id,
+                        association.state,
+                        timestamp_seconds,
+                    ),
+                )
+                for tracked_person, association in zip(tracked_people, associations, strict=True)
+            ]
+            temporal_evaluator.prune(timestamp_seconds)
+            seen_track_ids.update(item.tracked_person.track_id for item in observations)
+            possible_missing_observations += sum(
+                item.temporal.status is TemporalHelmetStatus.POSSIBLE_MISSING_HARDHAT
+                for item in observations
             )
             _draw_associations(
                 frame,
-                associations,
+                observations,
                 hardhats,
                 cv2_module,
                 show_head_regions=config.show_head_regions,
@@ -229,12 +291,18 @@ def run_live_helmet_detection(
             processing_seconds += frame_seconds
             current_fps = 1.0 / frame_seconds if frame_seconds else 0.0
             smoothed_fps = current_fps if frames == 0 else 0.9 * smoothed_fps + 0.1 * current_fps
-            detected = sum(item.state is HelmetState.DETECTED for item in associations)
-            not_detected = sum(item.state is HelmetState.NOT_DETECTED for item in associations)
-            unknown = sum(item.state is HelmetState.UNKNOWN for item in associations)
+            detected = sum(
+                item.temporal.status is TemporalHelmetStatus.HELMET_DETECTED
+                for item in observations
+            )
+            possible_missing = sum(
+                item.temporal.status is TemporalHelmetStatus.POSSIBLE_MISSING_HARDHAT
+                for item in observations
+            )
+            pending = len(observations) - detected - possible_missing
             status = (
-                f"FPS {smoothed_fps:.1f} | people {len(persons)} | helmet {detected} | "
-                f"not detected {not_detected} | unknown {unknown}"
+                f"FPS {smoothed_fps:.1f} | tracks {len(observations)} | helmet {detected} | "
+                f"possible missing {possible_missing} | pending/unknown {pending}"
             )
             cv2_module.putText(
                 frame,
@@ -248,7 +316,7 @@ def run_live_helmet_detection(
             )
             cv2_module.putText(
                 frame,
-                "Frame observation only - press Q or Esc to exit",
+                "Temporal observation only - no alerts - press Q or Esc to exit",
                 (12, height - 16),
                 cv2_module.FONT_HERSHEY_SIMPLEX,
                 0.55,
@@ -271,4 +339,6 @@ def run_live_helmet_detection(
         frames=frames,
         average_processing_ms=average_processing_ms,
         average_fps=average_fps,
+        unique_tracks=len(seen_track_ids),
+        possible_missing_observations=possible_missing_observations,
     )
