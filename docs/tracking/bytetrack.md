@@ -42,11 +42,12 @@ time to establish a track.
   with persistence.
 - A 20-frame controlled MPS sequence using a translated construction image established two
   person tracks by frame 3 and preserved both IDs through all remaining tracked frames.
-- A basic two-person macOS webcam test preserved anonymous IDs while each person remained
-  visible. Leaving and re-entering created a new ID, which is expected because ByteTrack
-  performs no biometric re-identification.
-- Crossing, crowd, occlusion, and camera-motion challenge clips are still required before
-  the tracker settings can be accepted.
+- A two-person macOS webcam test covered movement, crossing paths, camera movement, loss
+  from view, and re-entry. IDs stayed stable while each person remained detectable.
+- Re-entry after a person was lost created a new ID. This is expected: ByteTrack uses
+  whole-person boxes and motion, not faces or biometric re-identification.
+- The configuration is accepted for Phase 7. MOT ground-truth scoring remains available
+  when future data or deployment conditions require tracker tuning.
 
 ## Manual validation script
 

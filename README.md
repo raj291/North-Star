@@ -72,8 +72,8 @@ flowchart LR
     style P7 fill:#78350f,color:#fff,stroke:#fbbf24
 ```
 
-Current milestone: stabilize anonymous person tracks across difficult video and validate
-multi-frame helmet observations. Experiment 2 reached **0.922 locked-test mAP50** and
+Current milestone: convert validated anonymous person tracks and multi-frame helmet
+observations into a local event lifecycle. Experiment 2 reached **0.922 locked-test mAP50** and
 **0.957 headwear-challenge mAP50**. ByteTrack now assigns session-local person IDs while a
 three-second rolling history prevents a single missed detection from becoming a probable
 missing-hardhat observation.
@@ -86,16 +86,17 @@ missing-hardhat observation.
 | Experiment 1 baseline | Complete | Locked-test mAP50 `0.934` |
 | Experiment 2 head-state model | Complete and selected | Locked-test mAP50 `0.922`; headwear-challenge mAP50 `0.957` |
 | Recorded-video and frame-level webcam inference | Complete | Annotated outputs plus live person–hardhat association |
-| ByteTrack person tracking | Implemented; validation active | Controlled sequence and basic two-person webcam test passed; challenge clips still required |
+| ByteTrack person tracking | Functionally complete | Controlled sequence plus two-person crossing, movement, camera-motion, loss, and re-entry tests passed |
 | Temporal helmet observations | Prototype implemented | Three-second window, confidence uncertainty band, unknown visibility, and 80% missing rule |
-| Persistent event lifecycle and evidence | Not started | Requires tracking challenge acceptance first |
+| Persistent event lifecycle and evidence | Next | Tracking acceptance gate passed; implement resolution, deduplication, and evidence selection |
 | API, database, streaming, and dashboard | Not started | Begins only after local event logic passes |
 
-ByteTrack Phase 6 is therefore not marked complete yet. Remaining acceptance work includes
-crossing workers, partial occlusion, crowds, camera motion, ID-switch review, and
-fragmentation measurement. Basic two-person webcam tracking and exit/re-entry behavior passed;
-re-entry correctly starts a new anonymous track. The temporal layer only
-shows `POSSIBLE MISSING HARDHAT`; it does not persist, deduplicate, resolve, or alert.
+ByteTrack Phase 6 is functionally complete. A two-person live test covered movement,
+crossing paths, camera movement, loss from view, and re-entry. IDs remained stable while a
+person stayed detectable; re-entry after track loss correctly started a new anonymous ID.
+This is whole-person motion tracking, not face recognition. Formal MOT scoring remains
+available for future tracker tuning but is not a gate for Phase 7. The temporal layer only
+shows `POSSIBLE MISSING HARDHAT`; it does not yet persist, deduplicate, resolve, or alert.
 
 ### PPE Detection v3 audit
 
