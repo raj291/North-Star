@@ -56,6 +56,17 @@ class FakeCapture:
         return None
 
 
+class WarmingCapture(FakeCapture):
+    def __init__(self) -> None:
+        self.read_attempts = 0
+
+    def read(self):
+        self.read_attempts += 1
+        if self.read_attempts == 1:
+            return False, None
+        return super().read()
+
+
 class FakeCV2:
     CAP_PROP_BUFFERSIZE = 1
     FONT_HERSHEY_SIMPLEX = 0
@@ -93,6 +104,14 @@ class FakeCV2:
         return None
 
 
+class WarmingCV2(FakeCV2):
+    def __init__(self) -> None:
+        self.capture = WarmingCapture()
+
+    def VideoCapture(self, _camera_index: int) -> WarmingCapture:
+        return self.capture
+
+
 def test_live_hardhat_confidence_uses_evaluated_default() -> None:
     config = LiveHelmetConfig(ppe_model=Path("best.pt"), person_model="yolo11n.pt")
     assert config.hardhat_confidence == 0.50
@@ -127,3 +146,28 @@ def test_live_pipeline_uses_persistent_bytetrack(tmp_path: Path) -> None:
     assert person_model.track_arguments["persist"] is True
     assert person_model.track_arguments["tracker"] == "custom_bytetrack.yaml"
     assert person_model.track_arguments["conf"] == 0.10
+
+
+def test_live_pipeline_allows_camera_warmup_frame(tmp_path: Path) -> None:
+    checkpoint = tmp_path / "best.pt"
+    checkpoint.touch()
+    person_model = FakeModel("person")
+    ppe_model = FakeModel("hardhat")
+    camera = WarmingCV2()
+
+    def model_factory(identifier: str) -> FakeModel:
+        return person_model if identifier == "person.pt" else ppe_model
+
+    result = run_live_helmet_detection(
+        LiveHelmetConfig(
+            ppe_model=checkpoint,
+            person_model="person.pt",
+            device="cpu",
+            max_frames=1,
+        ),
+        model_factory=model_factory,
+        cv2_module=camera,
+    )
+
+    assert result.frames == 1
+    assert camera.capture.read_attempts == 2

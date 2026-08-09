@@ -10,7 +10,7 @@ predictions into persistent, reviewable safety events.
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.7.1-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Ultralytics](https://img.shields.io/badge/Ultralytics-8.3.174-111F68?logo=yolo&logoColor=white)](https://docs.ultralytics.com/)
-[![Tests](https://img.shields.io/badge/tests-35%20passing-2ea44f)](#verification)
+[![Tests](https://img.shields.io/badge/tests-39%20passing-2ea44f)](#verification)
 [![Phase](https://img.shields.io/badge/phase-ByteTrack-8b5cf6)](#project-status)
 
 </div>
@@ -86,14 +86,15 @@ missing-hardhat observation.
 | Experiment 1 baseline | Complete | Locked-test mAP50 `0.934` |
 | Experiment 2 head-state model | Complete and selected | Locked-test mAP50 `0.922`; headwear-challenge mAP50 `0.957` |
 | Recorded-video and frame-level webcam inference | Complete | Annotated outputs plus live person–hardhat association |
-| ByteTrack person tracking | Implemented; validation active | Stable IDs in a controlled 20-frame MPS sequence; challenge clips still required |
+| ByteTrack person tracking | Implemented; validation active | Controlled sequence and basic two-person webcam test passed; challenge clips still required |
 | Temporal helmet observations | Prototype implemented | Three-second window, confidence uncertainty band, unknown visibility, and 80% missing rule |
 | Persistent event lifecycle and evidence | Not started | Requires tracking challenge acceptance first |
 | API, database, streaming, and dashboard | Not started | Begins only after local event logic passes |
 
 ByteTrack Phase 6 is therefore not marked complete yet. Remaining acceptance work includes
-crossing workers, partial occlusion, entry and exit, crowds, camera motion, ID-switch review,
-fragmentation measurement, and a successful manual webcam rerun. The temporal layer only
+crossing workers, partial occlusion, crowds, camera motion, ID-switch review, and
+fragmentation measurement. Basic two-person webcam tracking and exit/re-entry behavior passed;
+re-entry correctly starts a new anonymous track. The temporal layer only
 shows `POSSIBLE MISSING HARDHAT`; it does not persist, deduplicate, resolve, or alert.
 
 ### PPE Detection v3 audit
@@ -186,6 +187,18 @@ identities. The command maintains a bounded three-second observation history but
 create compliance alerts. See the [webcam guide](docs/inference/webcam.md) and
 [ByteTrack design](docs/tracking/bytetrack.md).
 
+Generate tracked-video validation artifacts manually:
+
+```bash
+.venv/bin/python scripts/validate_bytetrack_video.py /path/to/challenge.mp4 \
+  --output-dir outputs/tracking/challenge \
+  --device mps \
+  --display
+```
+
+Add `--ground-truth-mot /path/to/gt.txt` to calculate tracking precision, recall, MOTA,
+ID switches, fragmentation, mostly-tracked ratio, and establishment time.
+
 Build the Experiment 2 replay dataset for hardhat versus unprotected-head fine-tuning:
 
 ```bash
@@ -276,7 +289,7 @@ North-Star/
 .venv/bin/pytest
 ```
 
-Current result: **35 tests passing**.
+Current result: **39 tests passing**.
 
 ## Safety and privacy boundaries
 
