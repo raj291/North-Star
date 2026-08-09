@@ -1,0 +1,22 @@
+source_id: abc_nbcze_v1
+project_name: ABC
+project_url: https://universe.roboflow.com/2-ewaue/abc-nbcze
+dataset_version: "1"
+retrieved_at: 2026-08-08
+license: CC BY 4.0
+original_image_count: 9099
+original_classes:
+  - head
+  - helmet
+export_format: YOLOv11
+preprocessing:
+  - Auto-orientation with EXIF orientation stripping
+  - Resize to 640x640 using stretch
+augmentations: []
+raw_archive_sha256: 371ee8ba925138e8d849f3c5b33b76c7811e4bfdbeaf03c7e2c9e5e1a4a16ab4
+notes: >-
+  The export README claims 9,169 images, but the archive contains 9,099 paired
+  images and labels: 6,368 train, 1,821 validation, and 910 test. Automated audit
+  found 287 perceptual and 315 repeated-source-name clusters crossing the public
+  splits. The public splits are rejected. Head annotations include bare heads,
+  hair, baseball caps, bucket hats, and other non-hardhat headwear.

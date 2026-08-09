@@ -28,7 +28,7 @@ class Box:
     def center(self) -> tuple[float, float]:
         return ((self.x1 + self.x2) / 2.0, (self.y1 + self.y2) / 2.0)
 
-    def intersection_area(self, other: "Box") -> float:
+    def intersection_area(self, other: Box) -> float:
         width = max(0.0, min(self.x2, other.x2) - max(self.x1, other.x1))
         height = max(0.0, min(self.y2, other.y2) - max(self.y1, other.y1))
         return width * height
@@ -151,7 +151,5 @@ def associate_hardhats(
             if head_is_clipped or person_is_too_small
             else HelmetState.NOT_DETECTED
         )
-        associations.append(
-            HelmetAssociation(person=person, head_region=head_region, state=state)
-        )
+        associations.append(HelmetAssociation(person=person, head_region=head_region, state=state))
     return associations

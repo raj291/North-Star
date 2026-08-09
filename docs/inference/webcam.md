@@ -3,7 +3,7 @@
 The live command combines two detectors:
 
 - the COCO-pretrained YOLO11n checkpoint detects `person`; and
-- the trained Experiment 1 checkpoint detects `hardhat`.
+- the trained Experiment 2 checkpoint detects `hardhat`.
 
 It associates each hardhat with at most one person's expected head region. This is a
 single-frame observation tool, not a violation detector. An unmatched visible person is
@@ -31,9 +31,13 @@ Useful tuning controls:
 ```bash
 .venv/bin/construction-safety inference webcam \
   --person-confidence 0.35 \
-  --hardhat-confidence 0.25 \
+  --hardhat-confidence 0.50 \
   --show-head-regions
 ```
+
+The default hardhat confidence is `0.50`. A deterministic 200-image held-out evaluation
+measured hardhat precision `0.914` and recall `0.884` at this threshold. Lower thresholds
+increase recall but also increase unmatched hardhat detections.
 
 Use `--device cpu` if the MPS backend causes a compatibility problem. Lowering
 `--image-size` can improve speed, but it may reduce detection of small or distant hardhats.

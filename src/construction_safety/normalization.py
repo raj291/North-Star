@@ -71,7 +71,11 @@ def validate_normalization_config(config: dict[str, Any], source_classes: list[s
     target_classes = config["target_classes"]
     mapping = config["class_mapping"]
     rejected = config["rejected_classes"]
-    if not isinstance(target_classes, list) or not target_classes or len(set(target_classes)) != len(target_classes):
+    if (
+        not isinstance(target_classes, list)
+        or not target_classes
+        or len(set(target_classes)) != len(target_classes)
+    ):
         raise ValueError("target_classes must be a non-empty list of unique names")
     if not isinstance(mapping, dict) or not mapping:
         raise ValueError("class_mapping must be a non-empty mapping")
@@ -93,7 +97,7 @@ def validate_normalization_config(config: dict[str, Any], source_classes: list[s
     ratios = config["split_ratios"]
     if not isinstance(ratios, dict) or set(ratios) != {"train", "val", "test"}:
         raise ValueError("split_ratios must define train, val, and test")
-    if any(not isinstance(value, (int, float)) or value <= 0 for value in ratios.values()):
+    if any(not isinstance(value, int | float) or value <= 0 for value in ratios.values()):
         raise ValueError("all split ratios must be positive numbers")
     if abs(sum(ratios.values()) - 1.0) > 1e-9:
         raise ValueError("split ratios must sum to 1.0")
@@ -155,7 +159,9 @@ def deduplicate_exact(
     return kept, removed
 
 
-def assign_group_ids(records: list[NormalizedRecord], near_distance: int) -> list[list[NormalizedRecord]]:
+def assign_group_ids(
+    records: list[NormalizedRecord], near_distance: int
+) -> list[list[NormalizedRecord]]:
     union_find = UnionFind(len(records))
     by_stem: dict[str, list[int]] = defaultdict(list)
     by_checksum: dict[str, list[int]] = defaultdict(list)
@@ -199,7 +205,9 @@ def assign_splits(
     )
     image_targets = {split: total_images * ratios[split] for split in split_names}
     class_targets = {
-        split: {class_id: total_classes[class_id] * ratios[split] for class_id in range(class_count)}
+        split: {
+            class_id: total_classes[class_id] * ratios[split] for class_id in range(class_count)
+        }
         for split in split_names
     }
     image_counts: Counter[str] = Counter()
@@ -271,10 +279,13 @@ def copy_processed_dataset(
         suffix = record.source.image_path.suffix.casefold()
         record.output_name = f"{source_id}_{record.source.checksum[:20]}{suffix}"
         destination_image = output_root / "images" / record.split / record.output_name
-        destination_label = output_root / "labels" / record.split / f"{Path(record.output_name).stem}.txt"
+        destination_label = (
+            output_root / "labels" / record.split / f"{Path(record.output_name).stem}.txt"
+        )
         shutil.copy2(record.source.image_path, destination_image)
         lines = [
-            f"{box.class_id} {box.center_x:.10g} {box.center_y:.10g} {box.width:.10g} {box.height:.10g}"
+            f"{box.class_id} {box.center_x:.10g} {box.center_y:.10g} "
+            f"{box.width:.10g} {box.height:.10g}"
             for box in record.boxes
         ]
         destination_label.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
@@ -362,8 +373,15 @@ def write_review_queue(
         writer = csv.DictWriter(
             handle,
             fieldnames=[
-                "page", "slot", "processed_filename", "split", "group_id",
-                "original_relative_path", "classes", "review_status", "notes",
+                "page",
+                "slot",
+                "processed_filename",
+                "split",
+                "group_id",
+                "original_relative_path",
+                "classes",
+                "review_status",
+                "notes",
             ],
         )
         writer.writeheader()
@@ -404,7 +422,9 @@ def write_review_queue(
                 readable=True,
             )
         )
-    return render_contact_pages(sheet_records, target_classes, review_root / "contact_sheets", "review")
+    return render_contact_pages(
+        sheet_records, target_classes, review_root / "contact_sheets", "review"
+    )
 
 
 def build_summary(
@@ -456,19 +476,19 @@ def write_report(output_root: Path, summary: dict[str, Any]) -> None:
             + " | ".join(f"{boxes.get(name, 0):,}" for name in summary["target_classes"])
             + " |"
         )
-    report = f"""# Processed Dataset: {summary['dataset_id']}
+    report = f"""# Processed Dataset: {summary["dataset_id"]}
 
 ## Result
 
-- Source: `{summary['source_id']}`
-- Processed images: {summary['processed_image_count']:,}
-- Processed boxes: {summary['processed_box_count']:,}
-- Related-image groups: {summary['group_count']:,}
-- Largest group: {summary['largest_group_size']:,} images
-- Exact duplicates removed: {summary['exact_duplicates_removed']:,}
-- Configured malformed-image exclusions: {summary['excluded_by_config']:,}
-- Images without approved target boxes excluded: {summary['excluded_without_target_boxes']:,}
-- Leakage violations: {summary['leakage_violation_count']:,}
+- Source: `{summary["source_id"]}`
+- Processed images: {summary["processed_image_count"]:,}
+- Processed boxes: {summary["processed_box_count"]:,}
+- Related-image groups: {summary["group_count"]:,}
+- Largest group: {summary["largest_group_size"]:,} images
+- Exact duplicates removed: {summary["exact_duplicates_removed"]:,}
+- Configured malformed-image exclusions: {summary["excluded_by_config"]:,}
+- Images without approved target boxes excluded: {summary["excluded_without_target_boxes"]:,}
+- Leakage violations: {summary["leakage_violation_count"]:,}
 
 ## New group-aware splits
 
@@ -478,8 +498,8 @@ def write_report(output_root: Path, summary: dict[str, Any]) -> None:
 
 ## Review gate
 
-The `review_queue/` directory contains {summary['review_queue_count']:,} normalized images
-across {summary['review_contact_sheet_pages']:,} annotated contact-sheet pages. Update
+The `review_queue/` directory contains {summary["review_queue_count"]:,} normalized images
+across {summary["review_contact_sheet_pages"]:,} annotated contact-sheet pages. Update
 `review_queue.csv` during manual review. Serious training remains blocked until the queue is
 reviewed and any conversion problems are corrected in a new processed dataset version.
 """
@@ -502,7 +522,9 @@ def normalize_dataset(
     mapped, counters = map_records(records, source_classes, config)
     mapped, exact_removed = deduplicate_exact(mapped, bool(config["deduplicate_exact_images"]))
     groups = assign_group_ids(mapped, int(config["near_duplicate_hamming_distance"]))
-    assign_splits(groups, config["split_ratios"], len(config["target_classes"]), int(config["seed"]))
+    assign_splits(
+        groups, config["split_ratios"], len(config["target_classes"]), int(config["seed"])
+    )
     copy_processed_dataset(mapped, working_root, config["source_id"], config["target_classes"])
     review = choose_review_queue(
         mapped,

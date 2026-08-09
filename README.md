@@ -161,6 +161,16 @@ Run live person–hardhat observation from the default webcam:
 Press `Q` or `Esc` to exit. “Helmet not detected” is a frame-level observation, not a
 confirmed violation. See the [webcam guide](docs/inference/webcam.md).
 
+Build the Experiment 2 replay dataset for hardhat versus unprotected-head fine-tuning:
+
+```bash
+.venv/bin/construction-safety datasets build-headwear \
+  --config config/datasets/construction_ppe_head_state_v2.yaml
+```
+
+The dataset retains the original locked test set and adds a separate headwear challenge
+split. See the [Experiment 2 design](docs/experiments/exp002_head_state_finetune.md).
+
 The audit command:
 
 - verifies every image/label pair and image file;
@@ -223,7 +233,7 @@ North-Star/
 .venv/bin/pytest
 ```
 
-Current result: **21 tests passing**.
+Current result: **26 tests passing**.
 
 ## Safety and privacy boundaries
 

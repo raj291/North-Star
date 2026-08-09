@@ -70,9 +70,9 @@ def _validate_review_rows(rows: list[dict[str, str]], config: dict[str, Any]) ->
     configured_pages = {int(page) for page in config["reviewed_pages"]}
     actual_pages = {int(row["page"]) for row in rows}
     if actual_pages != configured_pages:
-        raise ValueError(
-            f"reviewed page mismatch: expected {sorted(configured_pages)}, found {sorted(actual_pages)}"
-        )
+        expected_pages = sorted(configured_pages)
+        found_pages = sorted(actual_pages)
+        raise ValueError(f"reviewed page mismatch: expected {expected_pages}, found {found_pages}")
     identities = {(int(row["page"]), int(row["slot"])) for row in rows}
     if len(identities) != len(rows):
         raise ValueError("review queue contains duplicate page/slot identities")
@@ -145,9 +145,7 @@ def _copy_subset(
     return split_images, class_boxes
 
 
-def apply_review(
-    source_root: Path, output_root: Path, config: dict[str, Any]
-) -> ReviewResult:
+def apply_review(source_root: Path, output_root: Path, config: dict[str, Any]) -> ReviewResult:
     if source_root.name != config["dataset_id"]:
         raise ValueError("dataset_id does not match the source processed directory")
     review_csv = source_root / "review_queue" / "review_queue.csv"
@@ -158,7 +156,9 @@ def apply_review(
     approved = [row for row in decided if row["review_status"] == "approved"]
     rejected = [row for row in decided if row["review_status"] == "rejected"]
     if len(approved) < 300:
-        raise ValueError(f"review gate failed: only {len(approved)} approved images; at least 300 required")
+        raise ValueError(
+            f"review gate failed: only {len(approved)} approved images; at least 300 required"
+        )
 
     working_root = output_root.parent / f".{output_root.name}.building"
     backup_root = output_root.parent / f".{output_root.name}.previous"
@@ -203,7 +203,7 @@ def apply_review(
     (working_root / "summary.json").write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    report = f"""# Reviewed Smoke Dataset: {config['smoke_dataset_id']}
+    report = f"""# Reviewed Smoke Dataset: {config["smoke_dataset_id"]}
 
 - Reviewed images: {len(decided):,}
 - Approved images: {len(approved):,}
@@ -218,9 +218,9 @@ def apply_review(
 
 | Split | Images |
 |---|---:|
-| Train | {split_images['train']:,} |
-| Validation | {split_images['val']:,} |
-| Test | {split_images['test']:,} |
+| Train | {split_images["train"]:,} |
+| Validation | {split_images["val"]:,} |
+| Test | {split_images["test"]:,} |
 
 This subset contains only normalized records inspected in the 25-page review queue. Related
 records belonging to a rejected group were excluded together.
